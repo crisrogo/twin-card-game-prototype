@@ -76,3 +76,19 @@ button.hl { background: #fff3c4; border-width: 2px; }
 .reveal tr.ok td:last-child { color: #2e7d32; font-weight: bold; }
 .reveal tr.no td:last-child { color: #aa151b; }
 .reveal tr.win { background: #fff8d6; }
+
+/* what a card needs, and whether you can use it now */
+.card { width: 190px; }
+.card.ok { box-shadow: 0 0 0 4px #2e7d32; }
+.card.no { border-style: dashed; }
+.st { margin-top: 6px; padding: 4px 6px; border-radius: 5px; font-size: 12px; background: #fff; color: #16151c; }
+.st.ok { border: 2px solid #2e7d32; }
+.st.no { border: 2px dashed #aa151b; }
+.tag { display: inline-block; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: bold; border: 1px solid #16151c; }
+.tags { margin: 3px 0; }
+.small2 { font-size: 11px; }
+.need { margin: 4px 0; padding: 3px 5px; border-radius: 5px; background: #fff; color: #16151c; font-size: 12px; font-weight: bold; }
+.need.ok { border: 2px solid #2e7d32; }
+.need.no { border: 2px dashed #aa151b; }
+.whynot { margin-top: 6px; font-size: 13px; }
+.whynot ul { margin: 2px 0; padding-left: 18px; }

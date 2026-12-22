@@ -94,6 +94,13 @@ for (const c of [...CONDITIONS, ...EMERGENCIES]) {
   for (const tx of c.treatedBy) (TREATS[tx] ||= []).push(c.name);
 }
 
+// The systems each treatment works in (null: the New infection, which needs no part)
+export const TREAT_SYSTEMS = {};
+for (const tx of Object.keys(TREATMENTS)) {
+  const sys = [...CONDITIONS, ...EMERGENCIES].filter((x) => x.treatedBy.includes(tx)).map((x) => x.system);
+  TREAT_SYSTEMS[tx] = [...new Set(sys)].sort((a, b) => (a === null) - (b === null) || String(a).localeCompare(String(b)));
+}
+
 // The text printed on each card
 export function cardText(card) {
   if (card.type === "part") {

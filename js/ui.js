@@ -1,10 +1,10 @@
 // The game screen: lobby, table, and controls. Plain DOM, no framework.
-import { newGame, decide, viewFor } from "./engine.js?v=4";
-import { botDecide, POOL } from "./bots.js?v=4";
-import { SYSTEMS, SYSTEM_INFO, TREATMENTS, RULES, LAB_NAMES, cardText, cardTitle } from "./cards.js?v=4";
-import * as net from "./net.js?v=4";
+import { newGame, decide, viewFor } from "./engine.js?v=5";
+import { botDecide, POOL } from "./bots.js?v=5";
+import { SYSTEMS, SYSTEM_INFO, TREATMENTS, TREATS, TREAT_SYSTEMS, RULES, LAB_NAMES, cardTitle } from "./cards.js?v=5";
+import * as net from "./net.js?v=5";
 
-const VERSION = "4"; // bump_version.py keeps this in step with the ?v= of every file
+const VERSION = "5"; // bump_version.py keeps this in step with the ?v= of every file
 const app = document.getElementById("app");
 const S = {
   mode: "lobby",          // lobby | local | host-wait | host | guest-wait | guest
@@ -277,11 +277,71 @@ function send(d) {
 }
 
 // ---------------- drawing the table ----------------
+const sysTag = (sys) => `<span class="tag ${sysClass(sys)}">${sys || "No system"}</span>`;
+
+// Can my lab use this card now? { ok, lines } with one line per reason (null when the game is over)
+function statusFor(v, c) {
+  if (v.phase === "over") return null;
+  const me = v.labs[v.you];
+  if (c.type === "part") {
+    return me.parts[c.sys]
+      ? { ok: false, lines: [`✗ You already have a ${c.sys} part.`] }
+      : { ok: true, lines: [`✓ Build it: your twin gets a ${c.sys} part.`] };
+  }
+  if (c.type === "test") {
+    if (v.preference.id === "scans" && v.testsUsed >= RULES.scansLimit) return { ok: false, lines: ["✗ The 4 tests of this game are used up."] };
+    if (me.data.includes(c.sys)) return { ok: false, lines: [`✗ Your ${SYSTEM_INFO[c.sys].test} is already waiting for a ${c.sys} part.`] };
+    const part = me.parts[c.sys];
+    if (part && part.kind !== "generic") return { ok: false, lines: [`✗ Your ${c.sys} part is already personalised.`] };
+    return { ok: true, lines: [part ? `✓ Test: your ${c.sys} part becomes personalised.` : `✓ Test: the result waits for a ${c.sys} part.`] };
+  }
+  const targets = v.open.filter((cond) => cond.treatedBy.includes(c.tx));
+  if (!targets.length) return { ok: false, lines: ["✗ No open condition it treats right now."] };
+  let ok = false;
+  const lines = targets.map((cond) => {
+    const why = simWhy(v, me, cond, c.tx);
+    if (!why) ok = true;
+    return why ? `✗ ${cond.name}: ${why}` : `✓ ${cond.name}: you can simulate it.`;
+  });
+  return { ok, lines };
+}
+
+// Why my lab cannot simulate tx for cond (the same checks as canSimulate in engine.js), or null
+function simWhy(v, me, cond, tx) {
+  if (cond.recs.some((r) => r.lab === v.you)) return "you already recommended for it.";
+  if (cond.system && !me.parts[cond.system]) return `needs a ${cond.system} part (it is a ${cond.system} condition).`;
+  const kind = TREATMENTS[tx].kind;
+  const pers = !!(cond.system && me.parts[cond.system] && me.parts[cond.system].kind !== "generic");
+  if (v.preference.id === "surgery" && kind === "invasive" && !pers) return `the patient accepts an invasive treatment only from a personalised ${cond.system} part.`;
+  if (v.preference.id === "tablets" && kind === "medicine" && me.meds >= 2) return "you have already recommended 2 medicines.";
+  return null;
+}
+
 function cardHTML(c, opts = {}) {
+  const st = opts.status;
+  const state = st ? (st.ok ? "ok" : "no") : "";
+  const statusBlock = st ? `<div class="st ${state}">${st.lines.map(esc).join("<br>")}</div>` : "";
+  const top = `<div class="ct">${esc(cardTitle(c))}${opts.isNew ? ' <span class="new">New</span>' : ""}</div>`;
+  let body;
+  if (c.type === "part") {
+    body = `<div class="cs">Twin part: ${esc(SYSTEM_INFO[c.sys].plain)}</div>
+      <div class="cx">Lets your lab simulate treatments for <b>${c.sys}</b> conditions. Personalised when your ${esc(SYSTEM_INFO[c.sys].test)} is tucked under it. 1 point; 0 if generic and the real heart shows a trait.</div>`;
+  } else if (c.type === "test") {
+    body = `<div class="cs">${sysTag(c.sys)} test</div>
+      <div class="cx">Look, alone, at the real heart’s ${c.sys} card. Your ${c.sys} part becomes personalised; no part yet, the test waits for it.</div>`;
+  } else {
+    const t = TREATMENTS[c.tx];
+    const open = new Set((opts.openNames || []));
+    const treats = TREATS[c.tx].map((n) => (open.has(n) ? `<b>${esc(n)} (open)</b>` : esc(n))).join(", ");
+    body = `<div class="cs">${esc(t.kind)}</div>
+      <div class="tags">Works in: ${TREAT_SYSTEMS[c.tx].map(sysTag).join(" ")}</div>
+      <div class="cx">Treats: ${treats}.</div>
+      ${t.watch ? `<div class="cx">Watch out: ${esc(t.watch)}.</div>` : ""}
+      <div class="cx small2">Simulate: face down beside an open condition it treats. Your twin needs a part in that condition’s system.</div>`;
+  }
   const cls = c.type === "part" ? sysClass(c.sys) : c.type === "test" ? "test b-" + c.sys[0] : "tx k-" + TREATMENTS[c.tx].kind;
-  const sub = c.type === "part" ? "Twin part" : c.type === "test" ? `${c.sys} test` : TREATMENTS[c.tx].kind;
-  return `<div class="card ${cls} ${opts.selected ? "selected" : ""} ${opts.click ? "click" : ""}" data-card="${c.id}">
-    <div class="ct">${esc(cardTitle(c))}${opts.isNew ? ' <span class="new">New</span>' : ""}</div><div class="cs">${esc(sub)}</div><div class="cx">${esc(cardText(c))}</div></div>`;
+  return `<div class="card ${cls} ${state} ${opts.selected ? "selected" : ""} ${opts.click ? "click" : ""}" data-card="${c.id}">
+    ${top}${body}${statusBlock}</div>`;
 }
 
 function condHTML(c, v) {
@@ -291,9 +351,19 @@ function condHTML(c, v) {
     return `<span class="mk" style="background:${l.colour}" title="${esc(labName(v, r.lab))}">${esc(l.name.slice(-1))}${r.tx ? ": " + esc(txName(r.tx)) : ""}</span>`;
   }).join(" ");
   const kind = c.emergency ? "Emergency" : c.urgent ? "Urgent" : "";
+  let need = "";
+  if (!c.closedRound && v.phase !== "over") {
+    const part = c.system ? v.labs[v.you].parts[c.system] : null;
+    need = !c.system
+      ? `<div class="need ok">Needs no twin part.</div>`
+      : part
+        ? `<div class="need ok">Needs a ${c.system} part. ✓ You have one (${part.kind === "generic" ? "generic" : "personalised"}).</div>`
+        : `<div class="need no">Needs a ${c.system} part. ✗ You have none.</div>`;
+  }
   return `<div class="cond ${sysClass(c.system)} ${c.closedRound ? "closed" : ""}">
     <div class="ct">${esc(c.name)}</div>
-    <div class="cs">${esc(c.system || "No system: needs no twin part")}${kind ? ", " + kind : ""}</div>
+    <div class="cs">${esc(c.system || "No system")}${kind ? ", " + kind : ""}</div>
+    ${need}
     <div class="cx">Treated by: ${esc(c.treatedBy.map(txName).join(", "))}</div>
     <div class="hearts" title="${c.hearts} of ${c.need} hearts">${hearts} <span class="small">${c.closedRound ? "closed" : `${c.need - c.hearts} round(s) left`}</span></div>
     <div class="cx"><b>Works: ${c.points} points</b></div>
@@ -368,8 +438,12 @@ function actionsHTML(v) {
   const collabNone = v.collaborate && v.preference.id !== "keep"
     ? "you need a generic part in a system that another lab has tested"
     : "not allowed in this game";
-  const unusable = S.selected && !L.some((o) => o.cardId === S.selected)
-    ? `<p class="small">The card you clicked cannot be used now. ${whyNot(v)}</p>` : "";
+  const cards = [...(v.labs[v.you].hand || []), ...v.row];
+  const why = [...new Set(cards.filter((c) => c.type === "tx").flatMap((c) => {
+    const stt = statusFor(v, c);
+    return stt ? stt.lines.filter((l) => l.startsWith("✗") && !l.includes("No open condition")).map((l) => `${txName(c.tx)}: ${l.slice(2)}`) : [];
+  }))];
+  const unusable = why.length ? `<div class="whynot"><b>Treatments in your hand or the open row that you cannot simulate yet:</b><ul>${why.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div>` : "";
   return `<p>Your card for this turn is drawn (marked <span class="new">New</span> in your hand). Now choose <b>one</b> action, from your hand or the open row:</p>
     ${group("Build a twin part:", builds, "no part card for a system you are missing")}
     ${group("Test a system:", tests, "no test card you can use")}
@@ -377,14 +451,6 @@ function actionsHTML(v) {
     ${group("Collaborate (if they refuse, your turn ends):", collabs, collabNone)}
     <div class="grp"><b>Or:</b> <button data-act='{"type":"pass"}'>No action: draw 1 more card</button></div>
     ${unusable}<p class="small">Click a card to highlight the actions that use it.</p>`;
-}
-
-function whyNot(v) {
-  const c = [...(v.labs[v.you].hand || []), ...v.row].find((x) => x.id === S.selected);
-  if (!c) return "";
-  if (c.type === "part") return "You already have that part.";
-  if (c.type === "test") return "That system is already personalised or has a test waiting" + (v.preference.id === "scans" ? ", or the 4 tests are used up." : ".");
-  return "No open condition that it treats in a system your twin models (or you already recommended there).";
 }
 
 function revealHTML(v) {
@@ -412,12 +478,15 @@ function render() {
   const myTurn = v.pending && v.pending.lab === v.you;
   const canPick = myTurn && v.pending.type === "turn";
   const discarding = myTurn && v.pending.type === "discard";
+  const openNames = v.open.map((c) => c.name);
   const hand = (me.hand || []).map((c) => cardHTML(c, {
     click: canPick || discarding,
     selected: S.selected === c.id || S.discards.has(c.id),
     isNew: c.id === v.drawn,
+    status: statusFor(v, c),
+    openNames,
   })).join("");
-  const row = v.row.map((c) => cardHTML(c, { click: canPick, selected: S.selected === c.id })).join("");
+  const row = v.row.map((c) => cardHTML(c, { click: canPick, selected: S.selected === c.id, status: statusFor(v, c), openNames })).join("");
   const log = v.log.slice(-80).reverse().map((e) => `<li class="${e.to != null ? "private" : ""}">${e.round ? `<span class="small">R${e.round}</span> ` : ""}${esc(e.text)}</li>`).join("");
   const scans = v.preference.id === "scans" ? ` · tests used: ${v.testsUsed} of ${RULES.scansLimit}` : "";
   app.innerHTML = `
