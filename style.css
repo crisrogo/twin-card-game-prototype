@@ -21,7 +21,13 @@ header .right { float: right; margin-top: -4px; }
 .layout { display: grid; grid-template-columns: 1fr 340px; gap: 12px; align-items: start; }
 @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
 .flex { display: flex; flex-wrap: wrap; gap: 8px; }
-.log ul { list-style: none; padding: 0; margin: 0; max-height: 80vh; overflow-y: auto; font-size: 13px; }
+.side { position: sticky; top: 8px; }
+.side .panel { margin-top: 0; }
+.cheat { font-size: 13px; }
+.cheat p { margin: 4px 0; }
+.cheat ul { padding-left: 18px; margin: 4px 0; }
+.cheat li { margin: 2px 0; }
+.log ul { list-style: none; padding: 0; margin: 0; max-height: 40vh; overflow-y: auto; font-size: 13px; }
 .log li { padding: 3px 0; border-bottom: 1px solid #eee; }
 .log li.private { background: #fff8d6; }
 .actions { border: 2px solid #16151c; }

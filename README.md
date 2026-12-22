@@ -6,10 +6,10 @@ Rival research labs build digital twins of one patient, one part per system of t
 
 ## Play
 
-- **Against bots:** choose 1 to 4 scripted labs. Each follows one of five strategies (fast, complete, personaliser, balanced, collaborator). No AI models: fixed rules of thumb.
+- **Against bots:** choose 1 to 4 scripted labs. Each plays one of five strategies (fast, complete, personaliser, balanced, collaborator), chosen at random. No AI models: fixed rules of thumb. The patient's preference card and the shuffle are random in every game.
 - **With one more person:** one player creates a room and shares the 4-letter code; the other joins with it. The host's browser runs the game; bots can fill more seats. The connection uses [PeerJS](https://peerjs.com/) (WebRTC); the public PeerJS server is used only to connect the two browsers, and nothing is stored. Some strict networks block WebRTC.
 
-The cheat sheet is in the lobby. Every card on screen shows its own rule.
+The cheat sheet sits beside the game while you play. Every card on screen shows its own rule.
 
 ## Run it locally
 

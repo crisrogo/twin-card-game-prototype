@@ -342,7 +342,7 @@ function answer(st, p, yes) {
     const res = st.realHeart[p.sys];
     log(st, `You see the ${p.sys} real heart card: ${resultName(p.sys, res)}${res ? `. ${res.text}` : "."}`, p.asker);
   } else {
-    log(st, `${partner.name} refuses. ${asker.name}’s action is spent.`);
+    log(st, `${partner.name} refuses: ${asker.name}’s turn ends.`);
   }
   afterAction(st, p.asker);
 }

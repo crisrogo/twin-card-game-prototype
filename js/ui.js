@@ -1,7 +1,7 @@
 // The game screen: lobby, table, and controls. Plain DOM, no framework.
 import { newGame, decide, viewFor } from "./engine.js";
-import { botDecide, STRATEGIES, POOL } from "./bots.js";
-import { SYSTEMS, SYSTEM_INFO, TREATMENTS, PREFERENCES, RULES, LAB_NAMES, cardText, cardTitle } from "./cards.js";
+import { botDecide, POOL } from "./bots.js";
+import { SYSTEMS, SYSTEM_INFO, TREATMENTS, RULES, LAB_NAMES, cardText, cardTitle } from "./cards.js";
 import * as net from "./net.js";
 
 const app = document.getElementById("app");
@@ -32,10 +32,6 @@ const labName = (v, i) => {
 };
 
 // ---------------- lobby ----------------
-function prefOptions(withRandom) {
-  return PREFERENCES.map((p) => `<option value="${p.id}">${esc(p.quote)}</option>`).join("")
-    + (withRandom ? `<option value="random">Random</option>` : "");
-}
 function you() {
   const name = (document.getElementById("name")?.value || "").trim() || "Player";
   const pulse = parseInt(document.getElementById("pulse")?.value, 10);
@@ -56,10 +52,7 @@ function renderLobby() {
   <section class="panel">
     <h2>Play against bots</h2>
     <label>Bots <select id="nbots">${[1, 2, 3, 4].map((n) => `<option ${n === 2 ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-    <label>Bot strategy <select id="strat"><option value="mixed">Mixed: a random strategy for each bot</option>${POOL.map((s) => `<option value="${s}">${esc(STRATEGIES[s])}</option>`).join("")}</select></label>
-    <label>Patient preference <select id="pref">${prefOptions(true)}</select></label>
-    <label>Bot speed <select id="speed"><option value="1500">Slow</option><option value="700" selected>Normal</option><option value="150">Fast</option></select></label>
-    <label>Seed <input id="seed" placeholder="random"></label>
+    <p class="hint">Each bot plays one of five strategies, chosen at random. The patient’s preference card is dealt at random.</p>
     <button id="startBots">Start</button>
   </section>
   <section class="panel">
@@ -80,41 +73,50 @@ function renderLobby() {
 function cheatSheet() {
   return `<details class="panel"><summary>How to play: the cheat sheet</summary>
   <p><b>The idea.</b> Each player leads a lab that builds a digital twin of one patient, one part per system (Electrical, Mechanical, Vascular), and uses it to simulate treatments. One condition of the patient’s case turns up each round. The real heart (three face-down cards) says how this patient differs from the average. At the end it is turned over and each lab scores.</p>
-  <p><b>Your turn.</b> Draw 1. Then do one thing, with a card from your hand or the open row:</p>
+  ${cheatBody()}</details>`;
+}
+
+function cheatBody() {
+  return `<h3>Cheat sheet</h3>
+  <p><b>Your turn:</b> you draw 1 card. Then one action, with a card from your hand or the open row:</p>
   <ul>
-  <li><b>Build</b> a twin part. Your test for that system in front of you? It is tucked under: personalised.</li>
-  <li><b>Test:</b> look at one real heart card. Your part in that system becomes personalised; no part yet, the test waits for it.</li>
-  <li><b>Simulate:</b> a treatment face down by an open condition it treats. You need a part in that condition’s system. Once per condition.</li>
-  <li><b>Collaborate:</b> ask a lab that has tested a system where you have a generic part. If they agree, you see the card, and their marker personalises your part (+1 point for them). If they refuse, your action is spent.</li>
-  <li><b>Nothing:</b> draw 1 more. Keep at most 6 cards.</li>
+  <li><b>Build</b> a twin part, one per system. Your test for that system already in front of you: personalised.</li>
+  <li><b>Test:</b> see one real heart card. Your part in that system becomes personalised; no part yet, the test waits for it.</li>
+  <li><b>Simulate:</b> a treatment face down on an open condition it treats. You need a part in its system. Once per condition.</li>
+  <li><b>Collaborate:</b> ask a lab that has tested a system where your part is generic. Yes: you see the card, and their marker personalises your part (+1 for them). No: your turn ends.</li>
+  <li><b>No action:</b> draw 1 more.</li>
   </ul>
-  <p><b>Emergencies</b> come from the lab deck: they close at the end of the round they turn up.</p>
-  <p><b>End of round.</b> A heart on every open condition; outlines full: closed.</p>
-  <p><b>Scoring.</b> A treatment that works: its condition’s points. A part: 1 (a generic part where the real heart shows a trait: 0). Your marker on a rival’s part: 1. Tie: more personalised parts.</p>
-  </details>`;
+  <p>Keep at most 6 cards. <b>Emergencies</b> close at the end of the round they turn up.</p>
+  <p><b>The open row:</b> 4 face-up cards that any lab may use in place of a card from its hand; refilled at once.</p>
+  <p><b>End of round:</b> a heart on every open condition; outlines full: closed.</p>
+  <p><b>Scoring:</b> a treatment that works: its condition’s points. A part: 1 (generic where the real heart shows a trait: 0). Your marker on a rival’s part: 1. Tie: more personalised parts.</p>`;
 }
 
 // ---------------- starting games ----------------
 function startLocal() {
   const me = you();
   const nbots = parseInt(document.getElementById("nbots").value, 10);
-  const strat = document.getElementById("strat").value;
-  const seedText = document.getElementById("seed").value.trim();
-  S.speed = parseInt(document.getElementById("speed").value, 10);
+  S.speed = BOT_SPEED;
   const labs = [{ name: LAB_NAMES[0], player: me.name, kind: "human", pulse: me.pulse }];
-  for (let k = 0; k < nbots; k++) {
-    const s = strat === "mixed" ? POOL[Math.floor(Math.random() * POOL.length)] : strat;
-    labs.push({ name: LAB_NAMES[k + 1], player: `bot, ${s}`, kind: "bot", strategy: s });
-  }
-  S.settings = { labs, preference: document.getElementById("pref").value, seed: seedText ? parseInt(seedText, 10) : undefined };
+  for (let k = 0; k < nbots; k++) labs.push(botLab(LAB_NAMES[k + 1]));
+  S.settings = { labs, preference: "random" };
   S.mode = "local";
   S.me = 0;
   begin();
 }
 
+const BOT_SPEED = 700; // ms between bot moves
+
+// A bot with a strategy chosen at random
+function botLab(name) {
+  const s = POOL[Math.floor(Math.random() * POOL.length)];
+  return { name, player: `bot, ${s}`, kind: "bot", strategy: s };
+}
+
+// Every game: a new random seed and, for "play again", new random bot strategies
 function begin(again = false) {
   const cfg = { ...S.settings };
-  if (again) cfg.seed = undefined;
+  if (again) cfg.labs = cfg.labs.map((l) => (l.kind === "bot" ? botLab(l.name) : l));
   S.st = newGame(cfg);
   S.selected = null;
   S.discards.clear();
@@ -153,9 +155,7 @@ function renderHostWait() {
     <p class="big">Room code: <b>${esc(S.code)}</b></p>
     <p>${S.guest ? `<b>${esc(S.guest.name)}</b> has joined (pulse ${S.guest.pulse}).` : "Waiting for the other player to join with this code..."}</p>
     <label>Extra bots <select id="nbots">${[0, 1, 2, 3].map((n) => `<option>${n}</option>`).join("")}</select></label>
-    <label>Bot strategy <select id="strat"><option value="mixed">Mixed</option>${POOL.map((s) => `<option value="${s}">${esc(STRATEGIES[s])}</option>`).join("")}</select></label>
-    <label>Patient preference <select id="pref">${prefOptions(true)}</select></label>
-    <label>Bot speed <select id="speed"><option value="1500">Slow</option><option value="700" selected>Normal</option><option value="150">Fast</option></select></label>
+    <p class="hint">Bots play random strategies; the patient’s preference card is dealt at random.</p>
     <button id="startOnline" ${S.guest ? "" : "disabled"}>Start the game</button>
     <button id="leave">Leave</button>
     <p class="status">${esc(S.error)}</p>
@@ -178,17 +178,13 @@ function hostReceive(m) {
 
 function startOnline() {
   const nbots = parseInt(document.getElementById("nbots").value, 10);
-  const strat = document.getElementById("strat").value;
-  S.speed = parseInt(document.getElementById("speed").value, 10);
+  S.speed = BOT_SPEED;
   const labs = [
     { name: LAB_NAMES[0], player: S.hostYou.name, kind: "human", pulse: S.hostYou.pulse },
     { name: LAB_NAMES[1], player: S.guest.name, kind: "remote", pulse: S.guest.pulse },
   ];
-  for (let k = 0; k < nbots; k++) {
-    const s = strat === "mixed" ? POOL[Math.floor(Math.random() * POOL.length)] : strat;
-    labs.push({ name: LAB_NAMES[k + 2], player: `bot, ${s}`, kind: "bot", strategy: s });
-  }
-  S.settings = { labs, preference: document.getElementById("pref").value };
+  for (let k = 0; k < nbots; k++) labs.push(botLab(LAB_NAMES[k + 2]));
+  S.settings = { labs, preference: "random" };
   S.mode = "host";
   S.me = 0;
   S.guestIdx = 1;
@@ -366,7 +362,7 @@ function actionsHTML(v) {
   }
   const collabs = L.filter((o) => o.type === "collab");
   if (collabs.length) {
-    html += `<div class="collab">Collaborate: ${collabs.map((o) => `<button data-act='${esc(JSON.stringify(o))}'>Ask ${esc(labName(v, o.partner))} for ${o.sys} data</button>`).join(" ")}</div>`;
+    html += `<div class="collab">Collaborate (if they refuse, your turn ends): ${collabs.map((o) => `<button data-act='${esc(JSON.stringify(o))}'>Ask ${esc(labName(v, o.partner))} for ${o.sys} data</button>`).join(" ")}</div>`;
   }
   html += `<div><button data-act='{"type":"pass"}'>No action: draw 1 more card</button></div>`;
   return html;
@@ -426,12 +422,15 @@ function render() {
       </section>
       <section class="panel"><h3>Open conditions</h3><div class="flex">${v.open.map((c) => condHTML(c, v)).join("") || '<span class="small">None</span>'}</div>
         ${v.closed.length ? `<h3>Closed</h3><div class="flex">${v.closed.map((c) => condHTML(c, v)).join("")}</div>` : ""}</section>
-      <section class="panel"><h3>The open row</h3><div class="flex">${row}</div></section>
+      <section class="panel"><h3>The open row</h3><p class="small">4 face-up cards. On your turn you may use one in place of a card from your hand; it is refilled from the deck at once.</p><div class="flex">${row}</div></section>
       <section class="panel"><h3>Your hand (${me.handCount} of ${RULES.handLimit})</h3><div class="flex">${hand}</div></section>
       <section class="panel"><h3>Labs</h3>${v.labs.map((l) => labHTML(v, l)).join("")}</section>
       ${revealHTML(v)}
     </div>
-    <aside class="panel log"><h3>What happened</h3><ul>${log}</ul></aside>
+    <div class="side">
+      <section class="panel cheat">${cheatBody()}</section>
+      <aside class="panel log"><h3>What happened</h3><ul>${log}</ul></aside>
+    </div>
   </div>`;
 
   app.querySelectorAll(".card.click").forEach((el) => {
