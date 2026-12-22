@@ -7,7 +7,7 @@
 // Spanish adjectives agree with their noun, so "pieza {sys:sysf}" gives "pieza Eléctrica" and
 // "sistema {sys}" gives "sistema Eléctrico".
 
-import { SYSTEM_INFO, TREATMENTS, TRAITS, OUTCOMES, LAB_NAMES } from "./cards.js?v=16";
+import { SYSTEM_INFO, TREATMENTS, TRAITS, OUTCOMES, LAB_NAMES } from "./cards.js?v=17";
 
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const query = new URLSearchParams(location.search).get("lang");
@@ -81,8 +81,8 @@ const ES = {
   // the page
   "Cardiac twin card game: prototype": "Juego de cartas del gemelo cardiaco: prototipo",
   "Cardiac twin card game: online prototype": "Juego de cartas del gemelo cardiaco: prototipo en línea",
-  "Rules v0.10 trial: 6 conditions and 8 treatments; a trait in two systems out of three; 4 hearts per condition (Urgent 3); each condition is resolved when it closes, and only the labs that recommended for it see its real heart card; a treatment that a trait stops scores −1. Personalised parts, Collaborate, and preference cards are set aside for now. A bare-minimum prototype for trying the dynamics; the name of the game is still a placeholder. Prototype version {v}.":
-    "Reglas v0.10 en ensayo: 6 afecciones y 8 tratamientos; un rasgo en dos de cada tres sistemas; 4 corazones por afección (Urgente: 3); cada afección se resuelve cuando se cierra, y solo los laboratorios que han recomendado algo para ella ven su carta del corazón real; un tratamiento que anula un rasgo puntúa −1. Las piezas personalizadas, Colaborar y las cartas de preferencia quedan aparcadas por ahora. Un prototipo mínimo para probar la dinámica; el nombre del juego aún es provisional. Versión del prototipo {v}.",
+  "Rules v0.10: 6 conditions and 8 treatments; a trait in two systems out of three; 4 hearts per condition (Urgent 3); each condition is resolved when it closes, and only the labs that recommended for it see its real heart card; a treatment that a trait stops scores −1. Personalised parts, Collaborate, and preference cards are set aside for now. A bare-minimum prototype for trying the dynamics; the name of the game is still a placeholder. Prototype version {v}.":
+    "Reglas v0.10: 6 afecciones y 8 tratamientos; un rasgo en dos de cada tres sistemas; 4 corazones por afección (Urgente: 3); cada afección se resuelve cuando se cierra, y solo los laboratorios que han recomendado algo para ella ven su carta del corazón real; un tratamiento que anula un rasgo puntúa −1. Las piezas personalizadas, Colaborar y las cartas de preferencia quedan aparcadas por ahora. Un prototipo mínimo para probar la dinámica; el nombre del juego aún es provisional. Versión del prototipo {v}.",
   "Your goal:": "Tu objetivo:",
   "score the most points by recommending treatments that will work, before each condition closes.": "consigue más puntos que nadie recomendando tratamientos que funcionen, antes de que se cierre cada afección.",
   "A condition needs a twin part in its system: Electrical, Mechanical, or Vascular.": "Una afección necesita una pieza del gemelo en su sistema: Eléctrico, Mecánico o Vascular.",

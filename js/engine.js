@@ -19,7 +19,7 @@
 import {
   SYSTEMS, TREATMENTS, CONDITIONS, EMERGENCIES, TRAITS, PREFERENCES, OUTCOMES, PATIENTS, RULES,
   LAB_NAMES, LAB_COLOURS,
-} from "./cards.js?v=16";
+} from "./cards.js?v=17";
 
 // ---------- random numbers (mulberry32, state kept in st.rs) ----------
 export function random(st) {

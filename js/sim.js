@@ -1,9 +1,9 @@
 // Bot-only games, to check the engine against simulation/simulate_v08.py.
 // In the browser console:  const m = await import("./js/sim.js"); m.runBatch(1000, 3)
 
-import { newGame, decide, personalised, random } from "./engine.js?v=16";
-import { botDecide, POOL_SIMPLE as POOL } from "./bots.js?v=16";
-import { SYSTEMS } from "./cards.js?v=16";
+import { newGame, decide, personalised, random } from "./engine.js?v=17";
+import { botDecide, POOL_SIMPLE as POOL } from "./bots.js?v=17";
+import { SYSTEMS } from "./cards.js?v=17";
 
 export function playBotGame(nLabs, seed, strategies) {
   const st = newGame({

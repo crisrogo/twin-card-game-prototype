@@ -1,12 +1,12 @@
 // The game screen: lobby, table, and controls. Plain DOM, no framework.
 // Every text goes through T() (i18n.js): English is the key, Spanish comes from the dictionary.
-import { newGame, decide, viewFor } from "./engine.js?v=16";
-import { botDecide, POOL_SIMPLE as POOL } from "./bots.js?v=16";
-import { SYSTEMS, SYSTEM_INFO, TREATMENTS, TREATS, TREAT_SYSTEMS, RULES, LAB_NAMES } from "./cards.js?v=16";
-import { T, FMT, LANG, setLang, joinAnd } from "./i18n.js?v=16";
-import * as net from "./net.js?v=16";
+import { newGame, decide, viewFor } from "./engine.js?v=17";
+import { botDecide, POOL_SIMPLE as POOL } from "./bots.js?v=17";
+import { SYSTEMS, SYSTEM_INFO, TREATMENTS, TREATS, TREAT_SYSTEMS, RULES, LAB_NAMES } from "./cards.js?v=17";
+import { T, FMT, LANG, setLang, joinAnd } from "./i18n.js?v=17";
+import * as net from "./net.js?v=17";
 
-const VERSION = "16"; // bump_version.py keeps this in step with the ?v= of every file
+const VERSION = "17"; // bump_version.py keeps this in step with the ?v= of every file
 const app = document.getElementById("app");
 const S = {
   mode: "lobby",          // lobby | local | host-wait | host | guest-wait | guest
@@ -86,7 +86,7 @@ function renderLobby() {
   app.innerHTML = `
   <div class="topline">${langSwitch()}</div>
   <h1>${T("Cardiac twin card game: online prototype")}</h1>
-  <p class="sub">${T("Rules v0.10 trial: 6 conditions and 8 treatments; a trait in two systems out of three; 4 hearts per condition (Urgent 3); each condition is resolved when it closes, and only the labs that recommended for it see its real heart card; a treatment that a trait stops scores −1. Personalised parts, Collaborate, and preference cards are set aside for now. A bare-minimum prototype for trying the dynamics; the name of the game is still a placeholder. Prototype version {v}.", { v: VERSION })}</p>
+  <p class="sub">${T("Rules v0.10: 6 conditions and 8 treatments; a trait in two systems out of three; 4 hearts per condition (Urgent 3); each condition is resolved when it closes, and only the labs that recommended for it see its real heart card; a treatment that a trait stops scores −1. Personalised parts, Collaborate, and preference cards are set aside for now. A bare-minimum prototype for trying the dynamics; the name of the game is still a placeholder. Prototype version {v}.", { v: VERSION })}</p>
   <section class="panel goal">${goal()}</section>
   <section class="panel">
     <label>${T("Your name")} <input id="name" value="${esc(name)}" placeholder="${esc(T("Your name"))}"></label>
