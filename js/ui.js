@@ -1,12 +1,12 @@
 // The game screen: lobby, table, and controls. Plain DOM, no framework.
 // Every text goes through T() (i18n.js): English is the key, Spanish comes from the dictionary.
-import { newGame, decide, viewFor } from "./engine.js?v=14";
-import { botDecide, POOL_SIMPLE as POOL } from "./bots.js?v=14";
-import { SYSTEMS, SYSTEM_INFO, TREATMENTS, TREATS, TREAT_SYSTEMS, RULES, LAB_NAMES } from "./cards.js?v=14";
-import { T, FMT, LANG, setLang, joinAnd } from "./i18n.js?v=14";
-import * as net from "./net.js?v=14";
+import { newGame, decide, viewFor } from "./engine.js?v=15";
+import { botDecide, POOL_SIMPLE as POOL } from "./bots.js?v=15";
+import { SYSTEMS, SYSTEM_INFO, TREATMENTS, TREATS, TREAT_SYSTEMS, RULES, LAB_NAMES } from "./cards.js?v=15";
+import { T, FMT, LANG, setLang, joinAnd } from "./i18n.js?v=15";
+import * as net from "./net.js?v=15";
 
-const VERSION = "14"; // bump_version.py keeps this in step with the ?v= of every file
+const VERSION = "15"; // bump_version.py keeps this in step with the ?v= of every file
 const app = document.getElementById("app");
 const S = {
   mode: "lobby",          // lobby | local | host-wait | host | guest-wait | guest

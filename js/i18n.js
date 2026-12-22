@@ -7,7 +7,7 @@
 // Spanish adjectives agree with their noun, so "pieza {sys:sysf}" gives "pieza Eléctrica" and
 // "sistema {sys}" gives "sistema Eléctrico".
 
-import { SYSTEM_INFO, TREATMENTS, TRAITS, OUTCOMES, LAB_NAMES } from "./cards.js?v=14";
+import { SYSTEM_INFO, TREATMENTS, TRAITS, OUTCOMES, LAB_NAMES } from "./cards.js?v=15";
 
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const query = new URLSearchParams(location.search).get("lang");
@@ -76,13 +76,13 @@ export const FMT = {
   strategy: (s) => (LANG === "es" ? STRATEGY_ES[s] || s : s),
 };
 
-// ---------------- Spanish ----------------
+// ---------------- Spanish (from Spain: vosotros, the present perfect, chuleta, cardiaco) ----------------
 const ES = {
   // the page
-  "Cardiac twin card game: prototype": "Juego de cartas del gemelo cardíaco: prototipo",
-  "Cardiac twin card game: online prototype": "Juego de cartas del gemelo cardíaco: prototipo en línea",
+  "Cardiac twin card game: prototype": "Juego de cartas del gemelo cardiaco: prototipo",
+  "Cardiac twin card game: online prototype": "Juego de cartas del gemelo cardiaco: prototipo en línea",
   "Rules v0.10 trial: 6 conditions and 8 treatments; a trait in two systems out of three; 4 hearts per condition (Urgent 3); each condition is resolved when it closes, and only the labs that recommended for it see its real heart card. Personalised parts, Collaborate, and preference cards are set aside for now. A bare-minimum prototype for trying the dynamics; the name of the game is still a placeholder. Prototype version {v}.":
-    "Reglas v0.10 en ensayo: 6 afecciones y 8 tratamientos; un rasgo en dos de cada tres sistemas; 4 corazones por afección (Urgente: 3); cada afección se resuelve cuando se cierra, y solo los laboratorios que recomendaron algo para ella ven su carta del corazón real. Las piezas personalizadas, Colaborar y las cartas de preferencia quedan aparcadas por ahora. Un prototipo mínimo para probar la dinámica; el nombre del juego aún es provisional. Versión del prototipo {v}.",
+    "Reglas v0.10 en ensayo: 6 afecciones y 8 tratamientos; un rasgo en dos de cada tres sistemas; 4 corazones por afección (Urgente: 3); cada afección se resuelve cuando se cierra, y solo los laboratorios que han recomendado algo para ella ven su carta del corazón real. Las piezas personalizadas, Colaborar y las cartas de preferencia quedan aparcadas por ahora. Un prototipo mínimo para probar la dinámica; el nombre del juego aún es provisional. Versión del prototipo {v}.",
   "Your goal:": "Tu objetivo:",
   "score the most points by recommending treatments that will work, before each condition closes.": "consigue más puntos que nadie recomendando tratamientos que funcionen, antes de que se cierre cada afección.",
   "A condition needs a twin part in its system: Electrical, Mechanical, or Vascular.": "Una afección necesita una pieza del gemelo en su sistema: Eléctrico, Mecánico o Vascular.",
@@ -90,13 +90,13 @@ const ES = {
   "Your name": "Tu nombre",
   "Player": "Jugador",
   "Your resting pulse, beats per minute": "Tu pulso en reposo, latidos por minuto",
-  "Count your pulse for 15 seconds and multiply by 4. The lowest heart rate starts.": "Cuenta tu pulso durante 15 segundos y multiplica por 4. Empieza quien tenga el ritmo cardíaco más bajo.",
+  "Count your pulse for 15 seconds and multiply by 4. The lowest heart rate starts.": "Cuenta tu pulso durante 15 segundos y multiplica por 4. Empieza quien tenga el ritmo cardiaco más bajo.",
   "Play against bots": "Jugar contra bots",
   "Bots": "Bots",
   "Each bot plays one of four strategies, chosen at random.": "Cada bot juega una de cuatro estrategias, elegida al azar.",
   "Start": "Empezar",
-  "Play online with one more player": "Jugar en línea con otra persona",
-  "One of you creates a room and shares the code; the other joins with it. Bots can fill more seats.": "Una persona crea una sala y comparte el código; la otra se une con él. Los bots pueden ocupar más asientos.",
+  "Play online with one more player": "Jugar en línea con otro jugador",
+  "One of you creates a room and shares the code; the other joins with it. Bots can fill more seats.": "Uno de vosotros crea una sala y comparte el código; el otro se une con él. Los bots pueden ocupar más plazas.",
   "Create a room": "Crear una sala",
   "or": "o",
   "Room code": "Código de sala",
@@ -104,7 +104,7 @@ const ES = {
   "Room {code}": "Sala {code}",
   "Room code: <b>{code}</b>": "Código de sala: <b>{code}</b>",
   "<b>{name}</b> has joined (pulse {n}).": "<b>{name}</b> se ha unido (pulso {n}).",
-  "Waiting for the other player to join with this code...": "Esperando a que la otra persona se una con este código...",
+  "Waiting for the other player to join with this code...": "Esperando a que el otro jugador se una con este código...",
   "Extra bots": "Bots extra",
   "Bots play random strategies.": "Los bots juegan estrategias al azar.",
   "Start the game": "Empezar la partida",
@@ -112,23 +112,23 @@ const ES = {
   "Leave this game?": "¿Salir de esta partida?",
   "Connected. Waiting for the host to start the game...": "Conectado. Esperando a que el anfitrión empiece la partida...",
   "Opening a room...": "Abriendo una sala...",
-  "A player connected.": "Se ha conectado una persona.",
-  "The other player has left the room.": "La otra persona ha salido de la sala.",
+  "A player connected.": "Se ha conectado otro jugador.",
+  "The other player has left the room.": "El otro jugador ha salido de la sala.",
   "Connection problem: {msg}": "Problema de conexión: {msg}",
   "Type the 4-letter room code.": "Escribe el código de sala de 4 letras.",
   "Connecting...": "Conectando...",
-  "No answer from that room. Check the code, or ask the host to create a new room.": "Esa sala no responde. Revisa el código, o pide al anfitrión que cree una sala nueva.",
-  "That room already has two players.": "Esa sala ya tiene dos personas.",
+  "No answer from that room. Check the code, or ask the host to create a new room.": "Esa sala no responde. Comprueba el código, o pide al anfitrión que cree una sala nueva.",
+  "That room already has two players.": "Esa sala ya tiene dos jugadores.",
   "The host has left the room.": "El anfitrión ha salido de la sala.",
-  "There is no room {code}. Check the code.": "No existe la sala {code}. Revisa el código.",
+  "There is no room {code}. Check the code.": "No existe la sala {code}. Comprueba el código.",
   "PeerJS did not load.": "PeerJS no se ha cargado.",
-  "Could not load PeerJS: check the internet connection.": "No se pudo cargar PeerJS: revisa la conexión a internet.",
+  "Could not load PeerJS: check the internet connection.": "No se ha podido cargar PeerJS: comprueba la conexión a internet.",
 
   // the cheat sheet
-  "How to play: the cheat sheet": "Cómo se juega: resumen de reglas",
-  "Cheat sheet": "Resumen de reglas",
+  "How to play: the cheat sheet": "Cómo se juega: la chuleta",
+  "Cheat sheet": "Chuleta",
   "<b>The idea.</b> Each player leads a lab that builds a digital twin of one patient, one part per system (Electrical, Mechanical, Vascular), and uses it to simulate treatments. One condition of the patient’s case turns up each round. The real heart (three face-down cards) says how this patient differs from the average. When a condition closes, the labs that recommended for it look at its real heart card, and each recommendation scores if it works.":
-    "<b>La idea.</b> Cada jugador dirige un laboratorio que construye un gemelo digital de un paciente, una pieza por sistema (Eléctrico, Mecánico, Vascular), y lo usa para simular tratamientos. Cada ronda aparece una afección del caso del paciente. El corazón real (tres cartas boca abajo) dice en qué se diferencia este paciente de la media. Cuando una afección se cierra, los laboratorios que recomendaron algo para ella miran su carta del corazón real, y cada recomendación puntúa si funciona.",
+    "<b>La idea.</b> Cada jugador dirige un laboratorio que construye un gemelo digital de un paciente, una pieza por sistema (Eléctrico, Mecánico, Vascular), y lo usa para simular tratamientos. Cada ronda aparece una afección del caso del paciente. El corazón real (tres cartas boca abajo) dice en qué se diferencia este paciente de la media. Cuando una afección se cierra, los laboratorios que han recomendado algo para ella miran su carta del corazón real, y cada recomendación puntúa si funciona.",
   "<b>Your turn:</b> you draw 1 card. Then one action, with a card from your hand or the shared cards:": "<b>Tu turno:</b> robas 1 carta. Luego, una acción, con una carta de tu mano o de las cartas compartidas:",
   "<b>Build</b> a twin part, one per system: your lab can then simulate treatments for that system.": "<b>Construir</b> una pieza del gemelo, una por sistema: tu laboratorio podrá simular tratamientos para ese sistema.",
   "<b>Run a test:</b> look, alone, at one real heart card you have not seen yet. Keep the test card face up: 1 point at the end.": "<b>Hacer una prueba:</b> mira, a solas, una carta del corazón real que aún no hayas visto. Deja la carta de prueba boca arriba: 1 punto al final.",
@@ -137,7 +137,7 @@ const ES = {
   "Keep at most 6 cards. <b>Emergencies</b> close at the end of the round they turn up.": "Quédate con 6 cartas como máximo. Las <b>emergencias</b> se cierran al final de la ronda en que aparecen.",
   "<b>Shared cards:</b> 4 face-up cards that any lab may use in place of a card from its hand; a new one goes out at once.": "<b>Cartas compartidas:</b> 4 cartas boca arriba que cualquier laboratorio puede usar en lugar de una carta de su mano; enseguida se repone una nueva.",
   "<b>End of round:</b> a heart on every open condition; outlines full: closed. A condition has 4 hearts (Urgent 3).": "<b>Fin de ronda:</b> un corazón en cada afección abierta; con todos los huecos llenos, se cierra. Una afección tiene 4 corazones (Urgente: 3).",
-  "<b>A closed condition is resolved at once:</b> the labs that recommended for it look, alone, at its system’s real heart card; then each recommendation is turned face up. A trait stops its treatment; otherwise draw an Outcome card.": "<b>Una afección cerrada se resuelve en el acto:</b> los laboratorios que recomendaron algo para ella miran, a solas, la carta del corazón real de su sistema; luego se destapa cada recomendación. Un rasgo anula su tratamiento; si no, roba una carta de Resultado.",
+  "<b>A closed condition is resolved at once:</b> the labs that recommended for it look, alone, at its system’s real heart card; then each recommendation is turned face up. A trait stops its treatment; otherwise draw an Outcome card.": "<b>Una afección cerrada se resuelve en el acto:</b> los laboratorios que han recomendado algo para ella miran, a solas, la carta del corazón real de su sistema; luego se destapa cada recomendación. Un rasgo anula su tratamiento; si no, roba una carta de Resultado.",
   "<b>Scoring:</b> a treatment that works: its condition’s points. Each of your test cards: 1 point. Tie: more treatments that work.": "<b>Puntuación:</b> un tratamiento que funciona: los puntos de su afección. Cada una de tus cartas de prueba: 1 punto. Empate: gana quien tenga más tratamientos que funcionan.",
 
   // the table
@@ -155,7 +155,7 @@ const ES = {
   "Normal": "Normal",
   "Face up for everyone": "Boca arriba para todos",
   "Only you know (your test)": "Solo lo sabes tú (tu prueba)",
-  "Only you know (you recommended for a condition here)": "Solo lo sabes tú (recomendaste algo para una afección de este sistema)",
+  "Only you know (you recommended for a condition here)": "Solo lo sabes tú (has recomendado algo para una afección de este sistema)",
   "Open conditions": "Afecciones abiertas",
   "None": "Ninguna",
   "Closed": "Cerradas",
@@ -201,12 +201,12 @@ const ES = {
   "✗ The {sys} real heart card is already face up for everyone.": "✗ La carta {sys:sysf} del corazón real ya está boca arriba para todos.",
   "✗ You have already run the {sys} test.": "✗ Ya has hecho la prueba del sistema {sys}.",
   "✗ You have already seen the {sys} real heart card.": "✗ Ya has visto la carta {sys:sysf} del corazón real.",
-  "✓ Run this test: see the {sys} real heart card; 1 point at the end.": "✓ Haz esta prueba: ve la carta {sys:sysf} del corazón real; 1 punto al final.",
+  "✓ Run this test: see the {sys} real heart card; 1 point at the end.": "✓ Haz esta prueba: mira la carta {sys:sysf} del corazón real; 1 punto al final.",
   "✗ No open condition it treats right now.": "✗ Ahora no hay ninguna afección abierta que trate.",
   "✗ {cond}: {why}": "✗ {cond}: {why}",
   "✓ {cond}: you can simulate it.": "✓ {cond}: puedes simularlo.",
   "{cond}: {why}": "{cond}: {why}",
-  "you already recommended for it.": "ya recomendaste algo para ella.",
+  "you already recommended for it.": "ya has recomendado algo para ella.",
   "needs a {sys} part.": "necesita una pieza {sys:sysf}.",
   "the patient accepts an invasive treatment only if you have tested the {sys} system.": "el paciente solo acepta un tratamiento invasivo si has hecho la prueba del sistema {sys}.",
   "you have already recommended 2 medicines.": "ya has recomendado 2 medicamentos.",
@@ -254,7 +254,7 @@ const ES = {
   "Total": "Total",
   "Winner: {names}. A tie goes to the lab with more treatments that work.": "Gana: {names}. Un empate lo gana el laboratorio con más tratamientos que funcionan.",
   "Shared win: {names}. A tie goes to the lab with more treatments that work.": "Victoria compartida: {names}. Un empate lo gana el laboratorio con más tratamientos que funcionan.",
-  "Play again (new shuffle)": "Jugar otra vez (nuevo barajado)",
+  "Play again (new shuffle)": "Jugar otra vez (barajando de nuevo)",
   "Back to the lobby": "Volver al inicio",
 
   // the log
@@ -281,7 +281,7 @@ const ES = {
   "You see the {sys} real heart card: {res}.": "Ves la carta {sys:sysf} del corazón real: {res}.",
   "{lab} simulates a treatment for {cond}, face down ({tx}, a shared card).": "{lab} simula un tratamiento para {cond}, boca abajo ({tx}, una carta compartida).",
   "{lab} simulates a treatment for {cond}, face down.": "{lab} simula un tratamiento para {cond}, boca abajo.",
-  "You recommended {tx} for {cond}.": "Recomendaste {tx} para {cond}.",
+  "You recommended {tx} for {cond}.": "Has recomendado {tx} para {cond}.",
   "{lab} asks {lab2} to share its {sys} data.": "{lab} pide a {lab2} que comparta sus datos del sistema {sys}.",
   "{lab} takes no action and draws 1 more card.": "{lab} no hace ninguna acción y roba 1 carta más.",
   "{lab2} agrees: {lab} looks at the {sys} real heart card, and {lab2}’s marker personalises {lab}’s {sys} part (+1 point for {lab2}).": "{lab2} acepta: {lab} mira la carta {sys:sysf} del corazón real, y el marcador de {lab2} personaliza la pieza {sys:sysf} de {lab} (+1 punto para {lab2}).",
@@ -294,13 +294,13 @@ const ES = {
   "{note}Outcome card “{outc}”, and there is no part: it does not work.": "{note}Carta de Resultado «{outc}», y no hay pieza: no funciona.",
   "{note}Outcome card “{outc}”: it works.": "{note}Carta de Resultado «{outc}»: funciona.",
   "It does not work.": "No funciona.",
-  "{cond} is resolved: the labs that recommended for it look at the {sys} real heart card.": "Se resuelve {cond}: los laboratorios que recomendaron algo para ella miran la carta {sys:sysf} del corazón real.",
+  "{cond} is resolved: the labs that recommended for it look at the {sys} real heart card.": "Se resuelve {cond}: los laboratorios que han recomendado algo para ella miran la carta {sys:sysf} del corazón real.",
   "{cond} is resolved: the {sys} real heart card is turned face up for everyone: {res}.": "Se resuelve {cond}: la carta {sys:sysf} del corazón real se pone boca arriba para todos: {res}.",
   "{cond} is resolved.": "Se resuelve {cond}.",
   "{lab}’s {tx} for {cond}: {how} +{n}": "{tx} de {lab} para {cond}: {how} +{n}",
   "{lab}’s {tx} for {cond}: {how} 0 points": "{tx} de {lab} para {cond}: {how} 0 puntos",
-  "Nobody recommended a treatment for {cond}.": "Nadie recomendó un tratamiento para {cond}.",
-  "The game is over: every condition has been resolved. Count the points.": "La partida ha terminado: todas las afecciones se han resuelto. Toca contar los puntos.",
+  "Nobody recommended a treatment for {cond}.": "Nadie ha recomendado un tratamiento para {cond}.",
+  "The game is over: every condition has been resolved. Count the points.": "La partida ha terminado: todas las afecciones se han resuelto. Contad los puntos.",
   "The reveal: the real heart is turned face up. {heart}.": "La revelación: el corazón real se pone boca arriba. {heart}.",
   "Scores: {scores}. Winner: {labs}.": "Puntuaciones: {scores}. Gana: {labs}.",
   "Scores: {scores}. Shared win: {labs}.": "Puntuaciones: {scores}. Victoria compartida: {labs}.",
@@ -312,7 +312,7 @@ const ES = {
   // card names and texts (cards.js)
   "Lab A": "Laboratorio A", "Lab B": "Laboratorio B", "Lab C": "Laboratorio C", "Lab D": "Laboratorio D", "Lab E": "Laboratorio E",
   "ECG": "ECG",
-  "Heart MRI": "Resonancia cardíaca",
+  "Heart MRI": "Resonancia cardiaca",
   "CT scan of the arteries": "TAC de las arterias",
   "Normal: no trait in this system; any treatment can work.": "Normal: ningún rasgo en este sistema; cualquier tratamiento puede funcionar.",
   "medicine": "medicamento",
@@ -334,7 +334,7 @@ const ES = {
   "Narrowing all along": "Estrechamiento a lo largo",
   "Atrial fibrillation": "Fibrilación auricular",
   "Ventricular tachycardia": "Taquicardia ventricular",
-  "Heart failure": "Insuficiencia cardíaca",
+  "Heart failure": "Insuficiencia cardiaca",
   "Leaky valve": "Válvula con fuga",
   "Narrowed artery": "Arteria estrechada",
   "Blocked artery": "Arteria obstruida",
@@ -371,6 +371,6 @@ const ES = {
   "After a test, the real heart card is turned face up for everyone.": "Después de una prueba, la carta del corazón real se pone boca arriba para todos.",
   "Keep my data in this hospital.": "Que mis datos no salgan de este hospital.",
   "No Collaborate.": "Sin Colaborar.",
-  "Share my data if it helps others.": "Mis datos pueden compartirse si ayudan a otros.",
+  "Share my data if it helps others.": "Compartid mis datos si ayudan a otros.",
   "Collaborate: the part that receives the data also scores 1 more point.": "Colaborar: la pieza que recibe los datos también puntúa 1 punto más.",
 };
