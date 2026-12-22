@@ -1,8 +1,8 @@
 // Scripted labs: the five strategies of simulation/simulate_v08.py, ported to the rules engine.
-// A bot uses only what its lab may know: its hand, the open row, its own results, and public cards.
+// A bot uses only what its lab may know: its hand, the shared cards, its own results, and public cards.
 
-import { SYSTEMS, TRAITS, OUTCOMES } from "./cards.js?v=5";
-import { legal, personalised, random } from "./engine.js?v=5";
+import { SYSTEMS, TRAITS, OUTCOMES } from "./cards.js?v=6";
+import { legal, personalised, random } from "./engine.js?v=6";
 
 export const STRATEGIES = {
   fast: "Fast: generic parts, then simulate early",
@@ -10,17 +10,18 @@ export const STRATEGIES = {
   personaliser: "Personaliser: test first, then personalised parts",
   balanced: "Balanced: data where the case needs it, speed elsewhere",
   collaborator: "Collaborator: balanced, and asks rivals for data",
+  tester: "Tester: tests the systems in play, then simulates there",
 };
-export const POOL = Object.keys(STRATEGIES);
-
-const N_OUT = Object.values(OUTCOMES).reduce((n, o) => n + o.copies, 0);
+export const POOL = ["fast", "complete", "personaliser", "balanced", "collaborator"]; // rules v0.8
+export const POOL_SIMPLE = ["fast", "complete", "tester", "balanced"]; // rules v0.9
 
 // Expected points of recommending tx for cond, as this lab sees it
-function value(lab, cond, tx) {
+function value(st, lab, cond, tx) {
   const s = cond.system;
   const pers = personalised(lab, s);
+  const nOut = Object.values(OUTCOMES).reduce((n, o) => n + o.copies, 0) - (st.simple ? OUTCOMES.personal.copies : 0);
   const good = OUTCOMES.works.copies + OUTCOMES.recovery.copies + (pers ? OUTCOMES.personal.copies : 0);
-  const ev = (good / N_OUT) * cond.points + OUTCOMES.recovery.copies / N_OUT;
+  const ev = (good / nOut) * cond.points + OUTCOMES.recovery.copies / nOut;
   if (!s) return ev;
   if (Object.prototype.hasOwnProperty.call(lab.known, s)) {
     const res = lab.known[s];
@@ -38,7 +39,7 @@ function chooseTurn(st, i) {
   const openSys = new Set(st.open.filter((c) => c.system).map((c) => c.system));
   const sims = opts.filter((o) => o.type === "simulate").map((o) => {
     const cond = st.open.find((c) => c.uid === o.condUid);
-    const ev = value(lab, cond, o.tx);
+    const ev = value(st, lab, cond, o.tx);
     return { o, cond, ev, key: ev + (closing(cond) ? 0.5 : 0) };
   }).sort((a, b) => b.key - a.key);
   const builds = opts.filter((o) => o.type === "build");
@@ -47,7 +48,8 @@ function chooseTurn(st, i) {
   const simulate = (minEv, closingOnly = false, personalOnly = false) => {
     for (const x of sims) {
       if (x.ev < minEv || (closingOnly && !closing(x.cond))) continue;
-      if (personalOnly && x.cond.system && !personalised(lab, x.cond.system)) continue;
+      const backed = st.simple ? Object.prototype.hasOwnProperty.call(lab.known, x.cond.system) : personalised(lab, x.cond.system);
+      if (personalOnly && x.cond.system && !backed) continue;
       return x.o;
     }
     return null;
@@ -75,7 +77,7 @@ function chooseTurn(st, i) {
       () => simulate(1.0), () => simulate(0.3)],
     collaborator: [() => simulate(0.5, true), buildPersonal, collaborate, () => testPart(true), () => generic(true),
       () => testFirst(true), () => simulate(1.0), () => simulate(0.3)],
-  }[lab.strategy] || [() => simulate(0.5), () => generic(true)];
+  }[lab.strategy === "tester" ? "personaliser" : lab.strategy] || [() => simulate(0.5), () => generic(true)];
   for (const plan of plans) {
     const a = plan();
     if (a) return a;

@@ -1,6 +1,10 @@
 // Rules engine for rules v0.8. The state is plain data; every random draw uses the seeded
 // generator in the state, so a game can be replayed from its seed and the same decisions.
 //
+// Rules v0.9 (cfg.simple = true, used by the prototype): no personalised parts and no Collaborate.
+// A test only lets a lab look at a real heart card, and scores 1 point at the end; every trait
+// stops its treatment; parts score nothing by themselves; a tie goes to more treatments that work.
+//
 // Flow: newGame() deals and starts round 1. The state then always waits for one decision,
 // st.pending = { type: "turn" | "answer" | "discard", lab, ... }. decide() applies it and
 // runs the game forward to the next decision, or to the reveal (st.phase === "over").
@@ -8,7 +12,7 @@
 import {
   SYSTEMS, TREATMENTS, CONDITIONS, EMERGENCIES, TRAITS, PREFERENCES, OUTCOMES, PATIENTS, RULES,
   LAB_NAMES, LAB_COLOURS, SYSTEM_INFO, cardTitle,
-} from "./cards.js?v=5";
+} from "./cards.js?v=6";
 
 // ---------- random numbers (mulberry32, state kept in st.rs) ----------
 export function random(st) {
@@ -46,7 +50,10 @@ function makeCond(st, c, emergency) {
 }
 function newOutcomeDeck(st) {
   const d = [];
-  for (const [id, o] of Object.entries(OUTCOMES)) for (let k = 0; k < o.copies; k++) d.push(id);
+  for (const [id, o] of Object.entries(OUTCOMES)) {
+    if (st.simple && id === "personal") continue; // v0.9: no "works only with a personalised part" cards
+    for (let k = 0; k < o.copies; k++) d.push(id);
+  }
   return shuffle(st, d);
 }
 export function personalised(lab, sys) {
@@ -65,7 +72,8 @@ export function newGame(cfg) {
   const seed = (cfg.seed ?? Math.floor(Math.random() * 2 ** 31)) >>> 0;
   const st = {
     v: "0.8", seed, rs: seed, round: 0, log: [], testsUsed: 0, nextUid: 1, nextCard: 1,
-    phase: "play", pending: null, reveal: null, collaborate: cfg.collaborate !== false,
+    phase: "play", pending: null, reveal: null, simple: cfg.simple === true,
+    collaborate: cfg.simple !== true && cfg.collaborate !== false,
     stats: { emergencies: 0, rowUsed: 0, reshuffles: 0, collabAsked: 0, collabAccepted: 0 },
   };
   st.labs = cfg.labs.map((l, i) => ({
@@ -74,14 +82,20 @@ export function newGame(cfg) {
     parts: { Electrical: null, Mechanical: null, Vascular: null },
     data: [], known: {}, tested: [], meds: 0, turns: 0, passes: 0,
   }));
+  const prefs = PREFERENCES.filter((p) => !(st.simple && p.v08Only));
   let pref = cfg.preference || "default";
-  if (pref === "random") pref = pick(st, PREFERENCES).id;
-  st.preference = PREFERENCES.find((p) => p.id === pref) || PREFERENCES[0];
+  if (pref === "random") pref = pick(st, prefs).id;
+  const chosen = prefs.find((p) => p.id === pref) || prefs[0];
+  st.preference = { ...chosen, rule: st.simple && chosen.v09Rule ? chosen.v09Rule : chosen.rule };
   st.patient = pick(st, PATIENTS);
 
   // The real heart: one card per system, from 2 Normal + 2 traits
   st.realHeart = {};
-  for (const s of SYSTEMS) st.realHeart[s] = shuffle(st, [null, null, TRAITS[s][0], TRAITS[s][1]])[0];
+  for (const s of SYSTEMS) {
+    const t = shuffle(st, [null, null, TRAITS[s][0], TRAITS[s][1]])[0];
+    // v0.9: every trait simply stops its treatment
+    st.realHeart[s] = t && st.simple ? { ...t, kind: "clash", text: t.simpleText || t.text } : t;
+  }
 
   // The case: 5 of the 12 conditions, face down
   st.casePile = shuffle(st, CONDITIONS.slice()).slice(0, RULES.caseSize).map((c) => makeCond(st, c, false));
@@ -128,7 +142,8 @@ function takeCard(st, who) {
     const c = makeCond(st, e, true);
     st.open.push(c);
     st.stats.emergencies++;
-    log(st, `${who} draws an emergency: ${c.name}${c.system ? ` (${c.system})` : ""}. It closes at the end of this round.`);
+    const what = `an emergency: ${c.name}${c.system ? ` (${c.system})` : ""}. It closes at the end of this round.`;
+    log(st, who ? `${who} draws ${what}` : `The new shared card is ${what}`);
   }
 }
 function draw(st, lab, n) {
@@ -140,12 +155,12 @@ function draw(st, lab, n) {
 }
 function refillRow(st) {
   while (st.row.length < RULES.row) {
-    const c = takeCard(st, "The open row");
+    const c = takeCard(st, null);
     if (!c) return;
     st.row.push(c);
   }
 }
-// Take a card from the lab's hand or from the open row; returns [card, "hand" | "row"]
+// Take a card from the lab's hand or from the shared cards; returns [card, "hand" | "row"]
 function takeFrom(st, lab, cardId) {
   let i = lab.hand.findIndex((c) => c.id === cardId);
   if (i >= 0) return [lab.hand.splice(i, 1)[0], "hand"];
@@ -214,6 +229,7 @@ function endRound(st) {
 // ---------- what a lab may do ----------
 function canTest(st, lab, sys) {
   if (st.preference.id === "scans" && st.testsUsed >= RULES.scansLimit) return false;
+  if (st.simple) return !lab.tested.includes(sys);
   if (lab.data.includes(sys)) return false;
   return !personalised(lab, sys);
 }
@@ -222,7 +238,8 @@ export function canSimulate(st, lab, cond, tx) {
   if (cond.recs.some((r) => r.lab === lab.idx)) return false;
   if (cond.system && !lab.parts[cond.system]) return false;
   const kind = TREATMENTS[tx].kind;
-  if (st.preference.id === "surgery" && kind === "invasive" && !personalised(lab, cond.system)) return false;
+  const backed = st.simple ? lab.tested.includes(cond.system) : personalised(lab, cond.system);
+  if (st.preference.id === "surgery" && kind === "invasive" && !backed) return false;
   if (st.preference.id === "tablets" && kind === "medicine" && lab.meds >= 2) return false;
   return true;
 }
@@ -287,7 +304,7 @@ function act(st, i, m) {
     const own = lab.data.includes(card.sys);
     lab.parts[card.sys] = { kind: own ? "own" : "generic" };
     if (own) lab.data.splice(lab.data.indexOf(card.sys), 1);
-    log(st, `${lab.name} builds a ${own ? "personalised (its test card tucked under)" : "generic"} ${card.sys} part${from === "row" ? " from the open row" : ""}.`);
+    log(st, `${lab.name} builds a ${st.simple ? "" : own ? "personalised (its test card tucked under) " : "generic "}${card.sys} part${from === "row" ? " from the shared cards" : ""}.`);
     if (from === "row") refillRow(st);
   } else if (m.type === "test") {
     const [card, from] = takeFrom(st, lab, m.cardId);
@@ -297,14 +314,16 @@ function act(st, i, m) {
     lab.tested.push(s);
     st.testsUsed++;
     let tail;
-    if (lab.parts[s] && lab.parts[s].kind === "generic") {
+    if (st.simple) {
+      tail = "and keeps the test card face up (1 point at the end)";
+    } else if (lab.parts[s] && lab.parts[s].kind === "generic") {
       lab.parts[s] = { kind: "own" };
       tail = "and tucks it under its part: personalised";
     } else {
       lab.data.push(s);
       tail = "and keeps the test card face up until it builds that part";
     }
-    log(st, `${lab.name} tests the ${s} system with ${cardTitle(card)}${from === "row" ? " from the open row" : ""}, ${tail}.`);
+    log(st, `${lab.name} tests the ${s} system with ${cardTitle(card)}${from === "row" ? " from the shared cards" : ""}, ${tail}.`);
     if (st.preference.id === "results") {
       for (const o of st.labs) o.known[s] = res;
       log(st, `The patient wants to know: the ${s} real heart card is ${resultName(s, res)}${res ? `. ${res.text}` : "."}`);
@@ -317,7 +336,7 @@ function act(st, i, m) {
     const cond = st.open.find((c) => c.uid === m.condUid);
     cond.recs.push({ lab: i, card });
     if (TREATMENTS[card.tx].kind === "medicine") lab.meds++;
-    log(st, `${lab.name} simulates a treatment for ${cond.name}, face down${from === "row" ? ` (${txName(card.tx)}, from the open row)` : ""}.`);
+    log(st, `${lab.name} simulates a treatment for ${cond.name}, face down${from === "row" ? ` (${txName(card.tx)}, a shared card)` : ""}.`);
     log(st, `You recommended ${txName(card.tx)} for ${cond.name}.`, i);
     if (from === "row") refillRow(st);
   } else if (m.type === "collab") {
@@ -354,7 +373,7 @@ function reveal(st) {
   st.phase = "over";
   st.pending = null;
   const rows = [];
-  const score = st.labs.map(() => ({ treatments: 0, parts: 0, markers: 0, total: 0 }));
+  const score = st.labs.map(() => ({ treatments: 0, tests: 0, parts: 0, markers: 0, works: 0, total: 0 }));
   log(st, "The reveal: the real heart is turned face up. " + SYSTEMS.map((s) => `${s}: ${st.realHeart[s] ? st.realHeart[s].name : "Normal"}`).join("; ") + ".");
   for (const c of st.closed) {
     for (const lab of st.labs) {
@@ -381,10 +400,15 @@ function reveal(st) {
         }
       }
       score[lab.idx].treatments += row.points;
+      score[lab.idx].works += row.works ? 1 : 0;
       rows.push(row);
     }
   }
   for (const lab of st.labs) {
+    if (st.simple) {
+      score[lab.idx].tests = lab.tested.length; // v0.9: each test card scores 1; parts score nothing
+      continue;
+    }
     for (const s of SYSTEMS) {
       const p = lab.parts[s];
       if (!p) continue;
@@ -396,12 +420,14 @@ function reveal(st) {
       }
     }
   }
-  for (const s of score) s.total = s.treatments + s.parts + s.markers;
+  for (const s of score) s.total = s.treatments + s.tests + s.parts + s.markers;
   const best = Math.max(...score.map((s) => s.total));
   let top = st.labs.filter((l) => score[l.idx].total === best);
   if (top.length > 1) {
-    const most = Math.max(...top.map((l) => SYSTEMS.filter((s) => personalised(l, s)).length));
-    top = top.filter((l) => SYSTEMS.filter((s) => personalised(l, s)).length === most);
+    // v0.8: more personalised parts; v0.9: more treatments that work
+    const key = (l) => (st.simple ? score[l.idx].works : SYSTEMS.filter((s) => personalised(l, s)).length);
+    const most = Math.max(...top.map(key));
+    top = top.filter((l) => key(l) === most);
   }
   st.reveal = { rows, score, winners: top.map((l) => l.idx) };
   log(st, `Scores: ${st.labs.map((l) => `${l.name} ${score[l.idx].total}`).join(", ")}. ${top.length > 1 ? "Shared win: " : "Winner: "}${top.map((l) => l.name).join(" and ")}.`);
@@ -418,7 +444,7 @@ export function viewFor(st, v) {
     pending: p ? { ...p } : null,
     legal: p && p.type === "turn" && p.lab === v ? legal(st, v) : null,
     drawn: p && p.lab === v ? st.lastDrawn : null,
-    patient: st.patient, preference: st.preference, collaborate: st.collaborate,
+    patient: st.patient, preference: st.preference, collaborate: st.collaborate, simple: st.simple,
     realHeart: Object.fromEntries(SYSTEMS.map((s) => {
       const knows = over || (v != null && Object.prototype.hasOwnProperty.call(st.labs[v].known, s));
       return [s, knows ? { known: true, res: st.realHeart[s] } : { known: false }];

@@ -1,10 +1,10 @@
 // The game screen: lobby, table, and controls. Plain DOM, no framework.
-import { newGame, decide, viewFor } from "./engine.js?v=5";
-import { botDecide, POOL } from "./bots.js?v=5";
-import { SYSTEMS, SYSTEM_INFO, TREATMENTS, TREATS, TREAT_SYSTEMS, RULES, LAB_NAMES, cardTitle } from "./cards.js?v=5";
-import * as net from "./net.js?v=5";
+import { newGame, decide, viewFor } from "./engine.js?v=6";
+import { botDecide, POOL_SIMPLE as POOL } from "./bots.js?v=6";
+import { SYSTEMS, SYSTEM_INFO, TREATMENTS, TREATS, TREAT_SYSTEMS, RULES, LAB_NAMES, cardTitle } from "./cards.js?v=6";
+import * as net from "./net.js?v=6";
 
-const VERSION = "5"; // bump_version.py keeps this in step with the ?v= of every file
+const VERSION = "6"; // bump_version.py keeps this in step with the ?v= of every file
 const app = document.getElementById("app");
 const S = {
   mode: "lobby",          // lobby | local | host-wait | host | guest-wait | guest
@@ -44,7 +44,7 @@ function renderLobby() {
   const saved = localStorage.getItem("twincg-name") || "";
   app.innerHTML = `
   <h1>Cardiac twin card game: online prototype</h1>
-  <p class="sub">Rules v0.8. A bare-minimum prototype for trying the dynamics; the name of the game is still a placeholder. Prototype version ${VERSION}.</p>
+  <p class="sub">Rules v0.9: personalised parts and Collaborate are set aside for now. A bare-minimum prototype for trying the dynamics; the name of the game is still a placeholder. Prototype version ${VERSION}.</p>
   <section class="panel">
     <label>Your name <input id="name" value="${esc(saved)}" placeholder="Your name"></label>
     <label>Your resting pulse, beats per minute <input id="pulse" type="number" min="30" max="200" value="70"></label>
@@ -53,7 +53,7 @@ function renderLobby() {
   <section class="panel">
     <h2>Play against bots</h2>
     <label>Bots <select id="nbots">${[1, 2, 3, 4].map((n) => `<option ${n === 2 ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-    <p class="hint">Each bot plays one of five strategies, chosen at random. The patient’s preference card is dealt at random.</p>
+    <p class="hint">Each bot plays one of four strategies, chosen at random. The patient’s preference card is dealt at random.</p>
     <button id="startBots">Start</button>
   </section>
   <section class="panel">
@@ -79,18 +79,18 @@ function cheatSheet() {
 
 function cheatBody() {
   return `<h3>Cheat sheet</h3>
-  <p><b>Your turn:</b> you draw 1 card. Then one action, with a card from your hand or the open row:</p>
+  <p><b>Your turn:</b> you draw 1 card. Then one action, with a card from your hand or the shared cards:</p>
   <ul>
-  <li><b>Build</b> a twin part, one per system. Your test for that system already in front of you: personalised.</li>
-  <li><b>Test:</b> see one real heart card. Your part in that system becomes personalised; no part yet, the test waits for it.</li>
+  <li><b>Build</b> a twin part, one per system: your lab can then simulate treatments for that system.</li>
+  <li><b>Test:</b> look, alone, at one real heart card. Keep the test card face up: 1 point at the end.</li>
   <li><b>Simulate:</b> a treatment face down on an open condition it treats. You need a part in its system. Once per condition.</li>
-  <li><b>Collaborate:</b> ask a lab that has tested a system where your part is generic. Yes: you see the card, and their marker personalises your part (+1 for them). No: your turn ends.</li>
   <li><b>No action:</b> draw 1 more.</li>
   </ul>
   <p>Keep at most 6 cards. <b>Emergencies</b> close at the end of the round they turn up.</p>
-  <p><b>The open row:</b> 4 face-up cards that any lab may use in place of a card from its hand; refilled at once.</p>
+  <p><b>Shared cards:</b> 4 face-up cards that any lab may use in place of a card from its hand; a new one goes out at once.</p>
   <p><b>End of round:</b> a heart on every open condition; outlines full: closed.</p>
-  <p><b>Scoring:</b> a treatment that works: its condition’s points. A part: 1 (generic where the real heart shows a trait: 0). Your marker on a rival’s part: 1. Tie: more personalised parts.</p>`;
+  <p><b>The reveal:</b> the real heart is turned over. A trait stops its treatment; otherwise an Outcome card decides.</p>
+  <p><b>Scoring:</b> a treatment that works: its condition’s points. Each of your test cards: 1 point. Tie: more treatments that work.</p>`;
 }
 
 // ---------------- starting games ----------------
@@ -100,7 +100,7 @@ function startLocal() {
   S.speed = BOT_SPEED;
   const labs = [{ name: LAB_NAMES[0], player: me.name, kind: "human", pulse: me.pulse }];
   for (let k = 0; k < nbots; k++) labs.push(botLab(LAB_NAMES[k + 1]));
-  S.settings = { labs, preference: "random" };
+  S.settings = { labs, preference: "random", simple: true };
   S.mode = "local";
   S.me = 0;
   begin();
@@ -185,7 +185,7 @@ function startOnline() {
     { name: LAB_NAMES[1], player: S.guest.name, kind: "remote", pulse: S.guest.pulse },
   ];
   for (let k = 0; k < nbots; k++) labs.push(botLab(LAB_NAMES[k + 2]));
-  S.settings = { labs, preference: "random" };
+  S.settings = { labs, preference: "random", simple: true };
   S.mode = "host";
   S.me = 0;
   S.guestIdx = 1;
@@ -290,10 +290,8 @@ function statusFor(v, c) {
   }
   if (c.type === "test") {
     if (v.preference.id === "scans" && v.testsUsed >= RULES.scansLimit) return { ok: false, lines: ["✗ The 4 tests of this game are used up."] };
-    if (me.data.includes(c.sys)) return { ok: false, lines: [`✗ Your ${SYSTEM_INFO[c.sys].test} is already waiting for a ${c.sys} part.`] };
-    const part = me.parts[c.sys];
-    if (part && part.kind !== "generic") return { ok: false, lines: [`✗ Your ${c.sys} part is already personalised.`] };
-    return { ok: true, lines: [part ? `✓ Test: your ${c.sys} part becomes personalised.` : `✓ Test: the result waits for a ${c.sys} part.`] };
+    if (me.tested.includes(c.sys)) return { ok: false, lines: [`✗ You have already tested the ${c.sys} system.`] };
+    return { ok: true, lines: [`✓ Test: see the ${c.sys} real heart card; 1 point at the end.`] };
   }
   const targets = v.open.filter((cond) => cond.treatedBy.includes(c.tx));
   if (!targets.length) return { ok: false, lines: ["✗ No open condition it treats right now."] };
@@ -311,8 +309,7 @@ function simWhy(v, me, cond, tx) {
   if (cond.recs.some((r) => r.lab === v.you)) return "you already recommended for it.";
   if (cond.system && !me.parts[cond.system]) return `needs a ${cond.system} part (it is a ${cond.system} condition).`;
   const kind = TREATMENTS[tx].kind;
-  const pers = !!(cond.system && me.parts[cond.system] && me.parts[cond.system].kind !== "generic");
-  if (v.preference.id === "surgery" && kind === "invasive" && !pers) return `the patient accepts an invasive treatment only from a personalised ${cond.system} part.`;
+  if (v.preference.id === "surgery" && kind === "invasive" && !me.tested.includes(cond.system)) return `the patient accepts an invasive treatment only if you have tested the ${cond.system} system.`;
   if (v.preference.id === "tablets" && kind === "medicine" && me.meds >= 2) return "you have already recommended 2 medicines.";
   return null;
 }
@@ -325,10 +322,10 @@ function cardHTML(c, opts = {}) {
   let body;
   if (c.type === "part") {
     body = `<div class="cs">Twin part: ${esc(SYSTEM_INFO[c.sys].plain)}</div>
-      <div class="cx">Lets your lab simulate treatments for <b>${c.sys}</b> conditions. Personalised when your ${esc(SYSTEM_INFO[c.sys].test)} is tucked under it. 1 point; 0 if generic and the real heart shows a trait.</div>`;
+      <div class="cx">Lets your lab simulate treatments for <b>${c.sys}</b> conditions.</div>`;
   } else if (c.type === "test") {
     body = `<div class="cs">${sysTag(c.sys)} test</div>
-      <div class="cx">Look, alone, at the real heart’s ${c.sys} card. Your ${c.sys} part becomes personalised; no part yet, the test waits for it.</div>`;
+      <div class="cx">Look, alone, at the real heart’s ${c.sys} card. Keep me face up in front of you: 1 point at the end.</div>`;
   } else {
     const t = TREATMENTS[c.tx];
     const open = new Set((opts.openNames || []));
@@ -357,7 +354,7 @@ function condHTML(c, v) {
     need = !c.system
       ? `<div class="need ok">Needs no twin part.</div>`
       : part
-        ? `<div class="need ok">Needs a ${c.system} part. ✓ You have one (${part.kind === "generic" ? "generic" : "personalised"}).</div>`
+        ? `<div class="need ok">Needs a ${c.system} part. ✓ You have one.</div>`
         : `<div class="need no">Needs a ${c.system} part. ✗ You have none.</div>`;
   }
   return `<div class="cond ${sysClass(c.system)} ${c.closedRound ? "closed" : ""}">
@@ -371,21 +368,18 @@ function condHTML(c, v) {
 }
 
 function partText(v, p) {
-  if (!p) return "none";
-  if (p.kind === "generic") return "generic";
-  if (p.kind === "own") return "personalised";
-  return `personalised (${v.labs[p.sharer].name}’s data)`;
+  return p ? "built" : "none";
 }
 
 function labHTML(v, l) {
   const who = l.idx === v.you ? "you" : l.kind === "bot" ? l.player : l.player ? `${l.player}, online` : "";
-  const parts = SYSTEMS.map((s) => `<span class="part ${l.parts[s] ? (l.parts[s].kind === "generic" ? "gen" : sysClass(s)) : "none"}">${s}: ${esc(partText(v, l.parts[s]))}</span>`).join(" ");
-  const waiting = l.data.length ? `<div class="small">Test cards face up, waiting for a part: ${l.data.map((s) => SYSTEM_INFO[s].test).join(", ")}</div>` : "";
+  const parts = SYSTEMS.map((s) => `<span class="part ${l.parts[s] ? sysClass(s) : "none"}">${s}: ${esc(partText(v, l.parts[s]))}</span>`).join(" ");
+  const waiting = "";
   const turn = v.pending && v.pending.lab === l.idx ? " turn" : "";
   return `<div class="lab${turn}" style="border-color:${l.colour}">
     <div><b style="color:${l.colour}">${esc(l.name)}</b> <span class="small">(${esc(who)}; pulse ${l.pulse})${l.idx === v.firstPlayer ? " · first player this round" : ""}</span></div>
     <div>${parts}</div>${waiting}
-    <div class="small">Recommendations: ${l.recCount} · markers on rivals’ parts: ${l.markersOut} · cards in hand: ${l.handCount} · tested: ${l.tested.join(", ") || "none"}</div></div>`;
+    <div class="small">Recommendations: ${l.recCount} · test cards: ${l.tested.length ? l.tested.join(", ") : "none"} · cards in hand: ${l.handCount}</div></div>`;
 }
 
 function realHeartHTML(v) {
@@ -393,7 +387,7 @@ function realHeartHTML(v) {
     const r = v.realHeart[s];
     if (!r.known) return `<div class="rh ${sysClass(s)} down"><div class="ct">${s}</div><div class="cx">Real heart, face down</div></div>`;
     const res = r.res;
-    return `<div class="rh b-${s[0]}"><div class="ct">${s}: ${esc(res ? res.name : "Normal")}</div><div class="cx">${esc(res ? res.text + ` A generic ${s} part scores 0.` : SYSTEM_INFO[s].normal)}</div></div>`;
+    return `<div class="rh b-${s[0]}"><div class="ct">${s}: ${esc(res ? res.name : "Normal")}</div><div class="cx">${esc(res ? res.text : SYSTEM_INFO[s].normal)}</div></div>`;
   }).join("");
 }
 
@@ -419,7 +413,7 @@ function actionsHTML(v) {
   }
   const L = v.legal || [];
   const condName = (uid) => v.open.find((c) => c.uid === uid)?.name;
-  const where = (o) => (o.from === "row" ? " (open row)" : "");
+  const where = (o) => (o.from === "row" ? " (shared card)" : "");
   // one button per different choice: two identical cards in the hand give one button
   const seen = new Set();
   const uniq = L.filter((o) => {
@@ -443,12 +437,12 @@ function actionsHTML(v) {
     const stt = statusFor(v, c);
     return stt ? stt.lines.filter((l) => l.startsWith("✗") && !l.includes("No open condition")).map((l) => `${txName(c.tx)}: ${l.slice(2)}`) : [];
   }))];
-  const unusable = why.length ? `<div class="whynot"><b>Treatments in your hand or the open row that you cannot simulate yet:</b><ul>${why.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div>` : "";
-  return `<p>Your card for this turn is drawn (marked <span class="new">New</span> in your hand). Now choose <b>one</b> action, from your hand or the open row:</p>
+  const unusable = why.length ? `<div class="whynot"><b>Treatments in your hand or the shared cards that you cannot simulate yet:</b><ul>${why.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div>` : "";
+  return `<p>Your card for this turn is drawn (marked <span class="new">New</span> in your hand). Now choose <b>one</b> action, from your hand or the shared cards:</p>
     ${group("Build a twin part:", builds, "no part card for a system you are missing")}
     ${group("Test a system:", tests, "no test card you can use")}
     ${group("Simulate a treatment:", sims, "no treatment card for an open condition in a system your twin models")}
-    ${group("Collaborate (if they refuse, your turn ends):", collabs, collabNone)}
+    ${v.collaborate ? group("Collaborate (if they refuse, your turn ends):", collabs, collabNone) : ""}
     <div class="grp"><b>Or:</b> <button data-act='{"type":"pass"}'>No action: draw 1 more card</button></div>
     ${unusable}<p class="small">Click a card to highlight the actions that use it.</p>`;
 }
@@ -460,14 +454,14 @@ function revealHTML(v) {
   const scores = v.labs.map((l) => {
     const s = r.score[l.idx];
     const win = r.winners.includes(l.idx);
-    return `<tr class="${win ? "win" : ""}"><td>${esc(labName(v, l.idx))}${win ? " 🏆" : ""}</td><td>${s.treatments}</td><td>${s.parts}</td><td>${s.markers}</td><td><b>${s.total}</b></td></tr>`;
+    return `<tr class="${win ? "win" : ""}"><td>${esc(labName(v, l.idx))}${win ? " 🏆" : ""}</td><td>${s.treatments}</td><td>${s.tests}</td><td><b>${s.total}</b></td></tr>`;
   }).join("");
   const again = S.mode === "local" || S.mode === "host" ? `<button id="again">Play again (new shuffle)</button>` : "";
   return `<section class="panel reveal"><h2>The reveal</h2>
     <table><tr><th>Condition</th><th>Lab</th><th>Treatment</th><th>What happened</th><th>Points</th></tr>${rows || "<tr><td colspan=5>No recommendations.</td></tr>"}</table>
     <h3>Scores</h3>
-    <table><tr><th>Lab</th><th>Treatments</th><th>Twin parts</th><th>Markers on rivals’ parts</th><th>Total</th></tr>${scores}</table>
-    <p>${r.winners.length > 1 ? "Shared win" : "Winner"}: ${r.winners.map((i) => esc(labName(v, i))).join(" and ")}. A tie goes to the lab with more personalised parts.</p>
+    <table><tr><th>Lab</th><th>Points from treatments</th><th>Test cards</th><th>Total</th></tr>${scores}</table>
+    <p>${r.winners.length > 1 ? "Shared win" : "Winner"}: ${r.winners.map((i) => esc(labName(v, i))).join(" and ")}. A tie goes to the lab with more treatments that work.</p>
     ${again} <button id="lobby">Back to the lobby</button></section>`;
 }
 
@@ -503,7 +497,7 @@ function render() {
       </section>
       <section class="panel"><h3>Open conditions</h3><div class="flex">${v.open.map((c) => condHTML(c, v)).join("") || '<span class="small">None</span>'}</div>
         ${v.closed.length ? `<h3>Closed</h3><div class="flex">${v.closed.map((c) => condHTML(c, v)).join("")}</div>` : ""}</section>
-      <section class="panel"><h3>The open row</h3><p class="small">4 face-up cards. On your turn you may use one in place of a card from your hand; it is refilled from the deck at once.</p><div class="flex">${row}</div></section>
+      <section class="panel"><h3>Shared cards</h3><p class="small">4 face-up cards that any lab may use. On your turn you may use one in place of a card from your hand; a new one goes out from the deck at once.</p><div class="flex">${row}</div></section>
       <section class="panel"><h3>Your hand (${me.handCount} of ${RULES.handLimit})</h3><div class="flex">${hand}</div></section>
       <section class="panel"><h3>Labs</h3>${v.labs.map((l) => labHTML(v, l)).join("")}</section>
       ${revealHTML(v)}

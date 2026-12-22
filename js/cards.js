@@ -49,26 +49,26 @@ export const EMERGENCIES = [
 export const TRAITS = {
   Electrical: [
     { name: "Long QT", kind: "clash", tx: "antiarrhythmic", text: "An antiarrhythmic drug does not work." },
-    { name: "Scar from an old heart attack", kind: "block", tx: "ablation", text: "Catheter ablation works only with a personalised Electrical part." },
+    { name: "Scar from an old heart attack", kind: "block", tx: "ablation", text: "Catheter ablation works only with a personalised Electrical part.", simpleText: "Catheter ablation does not work." },
   ],
   Mechanical: [
     { name: "Very weak pump", kind: "clash", tx: "beta-blocker", text: "A beta-blocker does not work for a Mechanical condition." },
-    { name: "Unusual valve shape", kind: "block", tx: "valve replacement", text: "Valve replacement works only with a personalised Mechanical part." },
+    { name: "Unusual valve shape", kind: "block", tx: "valve replacement", text: "Valve replacement works only with a personalised Mechanical part.", simpleText: "Valve replacement does not work." },
   ],
   Vascular: [
     { name: "Narrowing all along the arteries", kind: "clash", tx: "bypass", text: "Bypass surgery does not work." },
-    { name: "Hard, calcified arteries", kind: "block", tx: "stent", text: "A stent works only with a personalised Vascular part." },
+    { name: "Hard, calcified arteries", kind: "block", tx: "stent", text: "A stent works only with a personalised Vascular part.", simpleText: "A stent does not work." },
   ],
 };
 
 export const PREFERENCES = [
   { id: "default", quote: "Do what’s best for me.", rule: "No limits." },
-  { id: "surgery", quote: "I’d rather avoid surgery, unless my twin shows it will work.", rule: "A lab may recommend an invasive treatment only if its part in that system is personalised." },
+  { id: "surgery", quote: "I’d rather avoid surgery, unless my twin shows it will work.", rule: "A lab may recommend an invasive treatment only if its part in that system is personalised.", v09Rule: "A lab may recommend an invasive treatment only if it has tested that system." },
   { id: "tablets", quote: "I already take lots of tablets: no more than two new medicines.", rule: "Each lab may recommend at most 2 medicines." },
   { id: "scans", quote: "Not too many scans, please.", rule: "Only 4 tests in this game, for all labs together." },
   { id: "results", quote: "I want to know my results.", rule: "After a test, the real heart card is turned face up for everyone." },
-  { id: "keep", quote: "Keep my data in this hospital.", rule: "No Collaborate." },
-  { id: "share", quote: "Share my data if it helps others.", rule: "Collaborate: the part that receives the data also scores 1 more point." },
+  { id: "keep", quote: "Keep my data in this hospital.", rule: "No Collaborate.", v08Only: true },
+  { id: "share", quote: "Share my data if it helps others.", rule: "Collaborate: the part that receives the data also scores 1 more point.", v08Only: true },
 ];
 
 export const OUTCOMES = {
