@@ -1,10 +1,10 @@
 // The game screen: lobby, table, and controls. Plain DOM, no framework.
-import { newGame, decide, viewFor } from "./engine.js?v=3";
-import { botDecide, POOL } from "./bots.js?v=3";
-import { SYSTEMS, SYSTEM_INFO, TREATMENTS, RULES, LAB_NAMES, cardText, cardTitle } from "./cards.js?v=3";
-import * as net from "./net.js?v=3";
+import { newGame, decide, viewFor } from "./engine.js?v=4";
+import { botDecide, POOL } from "./bots.js?v=4";
+import { SYSTEMS, SYSTEM_INFO, TREATMENTS, RULES, LAB_NAMES, cardText, cardTitle } from "./cards.js?v=4";
+import * as net from "./net.js?v=4";
 
-const VERSION = "3"; // bump_version.py keeps this in step with the ?v= of every file
+const VERSION = "4"; // bump_version.py keeps this in step with the ?v= of every file
 const app = document.getElementById("app");
 const S = {
   mode: "lobby",          // lobby | local | host-wait | host | guest-wait | guest
@@ -281,7 +281,7 @@ function cardHTML(c, opts = {}) {
   const cls = c.type === "part" ? sysClass(c.sys) : c.type === "test" ? "test b-" + c.sys[0] : "tx k-" + TREATMENTS[c.tx].kind;
   const sub = c.type === "part" ? "Twin part" : c.type === "test" ? `${c.sys} test` : TREATMENTS[c.tx].kind;
   return `<div class="card ${cls} ${opts.selected ? "selected" : ""} ${opts.click ? "click" : ""}" data-card="${c.id}">
-    <div class="ct">${esc(cardTitle(c))}</div><div class="cs">${esc(sub)}</div><div class="cx">${esc(cardText(c))}</div></div>`;
+    <div class="ct">${esc(cardTitle(c))}${opts.isNew ? ' <span class="new">New</span>' : ""}</div><div class="cs">${esc(sub)}</div><div class="cx">${esc(cardText(c))}</div></div>`;
 }
 
 function condHTML(c, v) {
@@ -331,7 +331,7 @@ function statusHTML(v) {
   const p = v.pending;
   if (v.phase === "over") return "The game is over: see the reveal below.";
   const name = labName(v, p.lab);
-  if (p.type === "turn") return p.lab === v.you ? "<b>Your turn.</b> You have drawn 1 card. Choose one action." : `${esc(name)} is taking a turn...`;
+  if (p.type === "turn") return p.lab === v.you ? "<b>Your turn.</b> Your card for this turn is already drawn. Choose one action below." : `${esc(name)} is taking a turn...`;
   if (p.type === "answer") return p.lab === v.you ? `<b>${esc(labName(v, p.asker))} asks you to share your ${p.sys} data.</b>` : `${esc(name)} is deciding whether to share ${p.sys} data with ${esc(labName(v, p.asker))}...`;
   return p.lab === v.you ? `<b>Discard ${p.count} card(s)</b> down to ${RULES.handLimit}.` : `${esc(name)} is discarding...`;
 }
@@ -349,24 +349,34 @@ function actionsHTML(v) {
   }
   const L = v.legal || [];
   const condName = (uid) => v.open.find((c) => c.uid === uid)?.name;
-  let html = "";
-  if (S.selected) {
-    const opts = L.filter((o) => o.cardId === S.selected);
-    html += opts.length
-      ? opts.map((o) => {
-        const label = o.type === "build" ? `Build this ${o.sys} part` : o.type === "test" ? `Test the ${o.sys} system` : `Simulate ${txName(o.tx)} for ${condName(o.condUid)}`;
-        return `<button data-act='${esc(JSON.stringify(o))}'>${esc(label)}</button>`;
-      }).join(" ")
-      : `<p class="small">This card cannot be used now. ${whyNot(v)}</p>`;
-  } else {
-    html += `<p class="small">Click a card in your hand or in the open row to see what you can do with it.</p>`;
-  }
-  const collabs = L.filter((o) => o.type === "collab");
-  if (collabs.length) {
-    html += `<div class="collab">Collaborate (if they refuse, your turn ends): ${collabs.map((o) => `<button data-act='${esc(JSON.stringify(o))}'>Ask ${esc(labName(v, o.partner))} for ${o.sys} data</button>`).join(" ")}</div>`;
-  }
-  html += `<div><button data-act='{"type":"pass"}'>No action: draw 1 more card</button></div>`;
-  return html;
+  const where = (o) => (o.from === "row" ? " (open row)" : "");
+  // one button per different choice: two identical cards in the hand give one button
+  const seen = new Set();
+  const uniq = L.filter((o) => {
+    const k = [o.type, o.sys, o.tx, o.condUid, o.partner, o.from].join("|");
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  const btn = (o, label) => `<button class="${S.selected && o.cardId === S.selected ? "hl" : ""}" data-act='${esc(JSON.stringify(o))}'>${esc(label)}</button>`;
+  const group = (title, items, none) => `<div class="grp"><b>${title}</b> ${items.length ? items.join(" ") : `<span class="small">${none}</span>`}</div>`;
+  const of = (type) => uniq.filter((o) => o.type === type);
+  const builds = of("build").map((o) => btn(o, `${o.sys} part${where(o)}`));
+  const tests = of("test").map((o) => btn(o, `${o.sys} system, with ${SYSTEM_INFO[o.sys].test}${where(o)}`));
+  const sims = of("simulate").map((o) => btn(o, `${txName(o.tx)} for ${condName(o.condUid)}${where(o)}`));
+  const collabs = of("collab").map((o) => btn(o, `Ask ${labName(v, o.partner)} for ${o.sys} data`));
+  const collabNone = v.collaborate && v.preference.id !== "keep"
+    ? "you need a generic part in a system that another lab has tested"
+    : "not allowed in this game";
+  const unusable = S.selected && !L.some((o) => o.cardId === S.selected)
+    ? `<p class="small">The card you clicked cannot be used now. ${whyNot(v)}</p>` : "";
+  return `<p>Your card for this turn is drawn (marked <span class="new">New</span> in your hand). Now choose <b>one</b> action, from your hand or the open row:</p>
+    ${group("Build a twin part:", builds, "no part card for a system you are missing")}
+    ${group("Test a system:", tests, "no test card you can use")}
+    ${group("Simulate a treatment:", sims, "no treatment card for an open condition in a system your twin models")}
+    ${group("Collaborate (if they refuse, your turn ends):", collabs, collabNone)}
+    <div class="grp"><b>Or:</b> <button data-act='{"type":"pass"}'>No action: draw 1 more card</button></div>
+    ${unusable}<p class="small">Click a card to highlight the actions that use it.</p>`;
 }
 
 function whyNot(v) {
@@ -405,6 +415,7 @@ function render() {
   const hand = (me.hand || []).map((c) => cardHTML(c, {
     click: canPick || discarding,
     selected: S.selected === c.id || S.discards.has(c.id),
+    isNew: c.id === v.drawn,
   })).join("");
   const row = v.row.map((c) => cardHTML(c, { click: canPick, selected: S.selected === c.id })).join("");
   const log = v.log.slice(-80).reverse().map((e) => `<li class="${e.to != null ? "private" : ""}">${e.round ? `<span class="small">R${e.round}</span> ` : ""}${esc(e.text)}</li>`).join("");

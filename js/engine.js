@@ -8,7 +8,7 @@
 import {
   SYSTEMS, TREATMENTS, CONDITIONS, EMERGENCIES, TRAITS, PREFERENCES, OUTCOMES, PATIENTS, RULES,
   LAB_NAMES, LAB_COLOURS, SYSTEM_INFO, cardTitle,
-} from "./cards.js?v=3";
+} from "./cards.js?v=4";
 
 // ---------- random numbers (mulberry32, state kept in st.rs) ----------
 export function random(st) {
@@ -172,7 +172,9 @@ function startRound(st) {
 function startTurn(st) {
   const lab = st.labs[st.current];
   lab.turns++;
+  const before = lab.hand.length;
   draw(st, lab, 1);
+  st.lastDrawn = lab.hand.length > before ? lab.hand[lab.hand.length - 1].id : null;
   st.pending = { type: "turn", lab: lab.idx };
 }
 function afterAction(st, i) {
@@ -415,6 +417,7 @@ export function viewFor(st, v) {
     you: v, seed: st.seed, round: st.round, phase: st.phase, firstPlayer: st.firstPlayer, current: st.current,
     pending: p ? { ...p } : null,
     legal: p && p.type === "turn" && p.lab === v ? legal(st, v) : null,
+    drawn: p && p.lab === v ? st.lastDrawn : null,
     patient: st.patient, preference: st.preference, collaborate: st.collaborate,
     realHeart: Object.fromEntries(SYSTEMS.map((s) => {
       const knows = over || (v != null && Object.prototype.hasOwnProperty.call(st.labs[v].known, s));
