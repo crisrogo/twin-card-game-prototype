@@ -116,3 +116,9 @@ button.hl { background: #fff3c4; border-width: 2px; }
 .recent li { padding: 2px 0; }
 .side { overflow-y: auto; }
 @media (max-width: 900px) { .dock { grid-template-columns: 1fr; } .dock-actions { border-left: 0; padding-left: 0; } }
+
+/* a resolved condition: each recommendation and what happened */
+.results { margin-top: 4px; }
+.res { margin: 2px 0; padding: 1px 5px; border-radius: 4px; background: #fff; color: #16151c; font-size: 12px; }
+.res.ok { border: 2px solid #2e7d32; }
+.res.no { border: 2px dashed #aa151b; }

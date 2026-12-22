@@ -1,10 +1,10 @@
 // The game screen: lobby, table, and controls. Plain DOM, no framework.
-import { newGame, decide, viewFor } from "./engine.js?v=10";
-import { botDecide, POOL_SIMPLE as POOL } from "./bots.js?v=10";
-import { SYSTEMS, SYSTEM_INFO, TREATMENTS, TREATS, TREAT_SYSTEMS, RULES, LAB_NAMES, cardTitle } from "./cards.js?v=10";
-import * as net from "./net.js?v=10";
+import { newGame, decide, viewFor } from "./engine.js?v=12";
+import { botDecide, POOL_SIMPLE as POOL } from "./bots.js?v=12";
+import { SYSTEMS, SYSTEM_INFO, TREATMENTS, TREATS, TREAT_SYSTEMS, RULES, LAB_NAMES, cardTitle } from "./cards.js?v=12";
+import * as net from "./net.js?v=12";
 
-const VERSION = "10"; // bump_version.py keeps this in step with the ?v= of every file
+const VERSION = "12"; // bump_version.py keeps this in step with the ?v= of every file
 const app = document.getElementById("app");
 const S = {
   mode: "lobby",          // lobby | local | host-wait | host | guest-wait | guest
@@ -27,7 +27,7 @@ const S = {
 const GOAL = `<p><b>Your goal:</b> score the most points by recommending treatments that will work, before each condition closes.</p>
   <ul>
   <li>A condition needs a twin part in its system: Electrical, Mechanical, or Vascular.</li>
-  <li>A test shows which treatment will fail, and scores 1.</li>
+  <li>Running a test shows which treatment will fail, and scores 1.</li>
   </ul>`;
 
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -50,7 +50,7 @@ function renderLobby() {
   const saved = localStorage.getItem("twincg-name") || "";
   app.innerHTML = `
   <h1>Cardiac twin card game: online prototype</h1>
-  <p class="sub">Rules v0.9: personalised parts and Collaborate are set aside for now. A bare-minimum prototype for trying the dynamics; the name of the game is still a placeholder. Prototype version ${VERSION}.</p>
+  <p class="sub">Rules v0.10 trial: each condition is resolved when it closes. Personalised parts, Collaborate, and preference cards are set aside for now. A bare-minimum prototype for trying the dynamics; the name of the game is still a placeholder. Prototype version ${VERSION}.</p>
   <section class="panel goal">${GOAL}</section>
   <section class="panel">
     <label>Your name <input id="name" value="${esc(saved)}" placeholder="Your name"></label>
@@ -90,14 +90,14 @@ function cheatBody() {
   <p><b>Your turn:</b> you draw 1 card. Then one action, with a card from your hand or the shared cards:</p>
   <ul>
   <li><b>Build</b> a twin part, one per system: your lab can then simulate treatments for that system.</li>
-  <li><b>Test:</b> look, alone, at one real heart card. Keep the test card face up: 1 point at the end.</li>
+  <li><b>Run a test:</b> look, alone, at one real heart card that is still face down. Keep the test card face up: 1 point at the end.</li>
   <li><b>Simulate:</b> a treatment face down on an open condition it treats. You need a part in its system. Once per condition.</li>
   <li><b>No action:</b> draw 1 more.</li>
   </ul>
   <p>Keep at most 6 cards. <b>Emergencies</b> close at the end of the round they turn up.</p>
   <p><b>Shared cards:</b> 4 face-up cards that any lab may use in place of a card from its hand; a new one goes out at once.</p>
   <p><b>End of round:</b> a heart on every open condition; outlines full: closed.</p>
-  <p><b>The reveal:</b> the real heart is turned over. A trait stops its treatment; otherwise an Outcome card decides.</p>
+  <p><b>A closed condition is resolved at once:</b> turn its system’s real heart card face up for everyone, then turn up each recommendation. A trait stops its treatment; otherwise draw an Outcome card.</p>
   <p><b>Scoring:</b> a treatment that works: its condition’s points. Each of your test cards: 1 point. Tie: more treatments that work.</p>`;
 }
 
@@ -108,7 +108,7 @@ function startLocal() {
   S.speed = BOT_SPEED;
   const labs = [{ name: LAB_NAMES[0], player: me.name, kind: "human", pulse: me.pulse }];
   for (let k = 0; k < nbots; k++) labs.push(botLab(LAB_NAMES[k + 1]));
-  S.settings = { labs, preference: "none", simple: true };
+  S.settings = { labs, preference: "none", simple: true, resolveOnClose: true };
   S.mode = "local";
   S.me = 0;
   begin();
@@ -193,7 +193,7 @@ function startOnline() {
     { name: LAB_NAMES[1], player: S.guest.name, kind: "remote", pulse: S.guest.pulse },
   ];
   for (let k = 0; k < nbots; k++) labs.push(botLab(LAB_NAMES[k + 2]));
-  S.settings = { labs, preference: "none", simple: true };
+  S.settings = { labs, preference: "none", simple: true, resolveOnClose: true };
   S.mode = "host";
   S.me = 0;
   S.guestIdx = 1;
@@ -298,8 +298,9 @@ function statusFor(v, c) {
   }
   if (c.type === "test") {
     if (v.preference.id === "scans" && v.testsUsed >= RULES.scansLimit) return { ok: false, lines: ["✗ The 4 tests of this game are used up."] };
-    if (me.tested.includes(c.sys)) return { ok: false, lines: [`✗ You have already tested the ${c.sys} system.`] };
-    return { ok: true, lines: [`✓ Test: see the ${c.sys} real heart card; 1 point at the end.`] };
+    if (v.realHeart[c.sys].faceUp) return { ok: false, lines: [`✗ The ${c.sys} real heart card is already face up for everyone.`] };
+    if (me.tested.includes(c.sys)) return { ok: false, lines: [`✗ You have already run the ${c.sys} test.`] };
+    return { ok: true, lines: [`✓ Run this test: see the ${c.sys} real heart card; 1 point at the end.`] };
   }
   const targets = v.open.filter((cond) => cond.treatedBy.includes(c.tx));
   if (!targets.length) return { ok: false, lines: ["✗ No open condition it treats right now."] };
@@ -333,7 +334,7 @@ function cardHTML(c, opts = {}) {
       <div class="cx">Lets your lab simulate treatments for <b>${c.sys}</b> conditions.</div>`;
   } else if (c.type === "test") {
     body = `<div class="cs">${sysTag(c.sys)} test</div>
-      <div class="cx">Look, alone, at the real heart’s ${c.sys} card. Keep me face up in front of you: 1 point at the end.</div>`;
+      <div class="cx">Run me to look, alone, at the real heart’s ${c.sys} card. Keep me face up in front of you: 1 point at the end.</div>`;
   } else {
     const t = TREATMENTS[c.tx];
     const open = new Set((opts.openNames || []));
@@ -358,7 +359,7 @@ function cardMini(c, opts = {}) {
   let tip = `Lets your lab simulate treatments for ${c.type === "part" ? c.sys : ""} conditions.`;
   if (c.type === "test") {
     sub = `${sysTag(c.sys)} test`;
-    tip = `Look, alone, at the real heart’s ${c.sys} card. Keep it face up: 1 point at the end.`;
+    tip = `Run this test to look, alone, at the real heart’s ${c.sys} card. Keep it face up: 1 point at the end.`;
   } else if (c.type === "tx") {
     const t = TREATMENTS[c.tx];
     sub = `${esc(t.kind)}: ${TREAT_SYSTEMS[c.tx].map(sysTag).join(" ")}`;
@@ -396,7 +397,8 @@ function condHTML(c, v) {
     <div class="cx">Treated by: ${esc(c.treatedBy.map(txName).join(", "))}</div>
     <div class="hearts" title="${c.hearts} of ${c.need} hearts">${hearts} <span class="small">${c.closedRound ? "closed" : `${c.need - c.hearts} round(s) left`}</span></div>
     <div class="cx"><b>Works: ${c.points} points</b></div>
-    <div class="recs">${recs || '<span class="small">No recommendations</span>'}</div></div>`;
+    ${c.results ? `<div class="results">${c.results.length ? c.results.map((x) => `<div class="res ${x.works ? "ok" : "no"}" title="${esc(x.how)}"><b>${esc(v.labs[x.lab].name.slice(-1))}</b> ${esc(x.tx)}: ${x.works ? `✓ +${x.points}` : "✗ 0"}</div>`).join("") : '<span class="small">No recommendations</span>'}</div>`
+      : `<div class="recs">${recs || '<span class="small">No recommendations</span>'}</div>`}</div>`;
 }
 
 function partText(v, p) {
@@ -419,7 +421,7 @@ function realHeartHTML(v) {
     const r = v.realHeart[s];
     if (!r.known) return `<div class="rh ${sysClass(s)} down"><div class="ct">${s}</div><div class="cx">Real heart, face down</div></div>`;
     const res = r.res;
-    return `<div class="rh b-${s[0]}"><div class="ct">${s}: ${esc(res ? res.name : "Normal")}</div><div class="cx">${esc(res ? res.text : SYSTEM_INFO[s].normal)}</div></div>`;
+    return `<div class="rh b-${s[0]}"><div class="ct">${s}: ${esc(res ? res.name : "Normal")}</div><div class="cx">${esc(res ? res.text : SYSTEM_INFO[s].normal)}</div><div class="small">${r.faceUp ? "Face up for everyone" : "Only you know (your test)"}</div></div>`;
   }).join("");
 }
 
@@ -458,7 +460,7 @@ function actionsHTML(v) {
   const group = (title, items, none) => `<div class="grp"><b>${title}</b> ${items.length ? items.join(" ") : `<span class="small">${none}</span>`}</div>`;
   const of = (type) => uniq.filter((o) => o.type === type);
   const builds = of("build").map((o) => btn(o, `${o.sys} part${where(o)}`));
-  const tests = of("test").map((o) => btn(o, `${o.sys} system, with ${SYSTEM_INFO[o.sys].test}${where(o)}`));
+  const tests = of("test").map((o) => btn(o, `${SYSTEM_INFO[o.sys].test}: the ${o.sys} system${where(o)}`));
   const sims = of("simulate").map((o) => btn(o, `${txName(o.tx)} for ${condName(o.condUid)}${where(o)}`));
   const collabs = of("collab").map((o) => btn(o, `Ask ${labName(v, o.partner)} for ${o.sys} data`));
   const collabNone = v.collaborate && v.preference.id !== "keep"
@@ -472,7 +474,7 @@ function actionsHTML(v) {
   const unusable = why.length ? `<div class="whynot"><b>Treatments in your hand or the shared cards that you cannot simulate yet:</b><ul>${why.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div>` : "";
   return `<p class="small">Choose <b>one</b> action. The card you just drew is marked <span class="new">New</span>.</p>
     ${group("Build a twin part:", builds, "no part card for a system you are missing")}
-    ${group("Test a system:", tests, "no test card you can use")}
+    ${group("Run a test:", tests, "no test card you can use")}
     ${group("Simulate a treatment:", sims, "no treatment card for an open condition in a system your twin models")}
     ${v.collaborate ? group("Collaborate (if they refuse, your turn ends):", collabs, collabNone) : ""}
     <div class="grp"><b>Or:</b> <button data-act='{"type":"pass"}'>No action: draw 1 more card</button></div>
@@ -529,7 +531,7 @@ function render() {
   const scans = v.preference.id === "scans" ? ` · tests used: ${v.testsUsed} of ${RULES.scansLimit}` : "";
   app.innerHTML = `
   <header>
-    <b>Round ${v.round}</b> · case: ${v.caseLeft} face down · lab deck: ${v.deckLeft} · discards: ${v.discardCount}${scans} · you are <b style="color:${me.colour}">${esc(me.name)}</b> · seed ${v.seed}
+    <b>Round ${v.round}</b> · case: ${v.caseLeft} face down · lab deck: ${v.deckLeft} · Outcome deck: ${v.outcomeLeft} · discards: ${v.discardCount}${scans} · you are <b style="color:${me.colour}">${esc(me.name)}</b> · seed ${v.seed}
     <button id="lobbyTop" class="right">Leave</button>
   </header>
   <section class="goal goalbar">${GOAL}</section>

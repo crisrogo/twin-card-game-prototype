@@ -1,6 +1,6 @@
 # Cardiac twin card game: online prototype
 
-A bare-minimum browser prototype of a public-engagement card game about cardiac digital twins (rules v0.9; the name of the game is still a placeholder). It exists to try out the dynamics before a paper prototype.
+A bare-minimum browser prototype of a public-engagement card game about cardiac digital twins (rules v0.10 trial: each condition is resolved when it closes; the name of the game is still a placeholder). It exists to try out the dynamics before a paper prototype.
 
 Rival research labs build digital twins of one patient, one part per system of the heart (Electrical, Mechanical, Vascular), and use them to simulate treatments. One condition of the patient's case turns up each round; three face-down cards, the real heart, say how this patient differs from the average. At the end the real heart is turned over, and each lab scores for its recommendations that work and its twin parts that match the patient.
 

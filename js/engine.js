@@ -12,7 +12,7 @@
 import {
   SYSTEMS, TREATMENTS, CONDITIONS, EMERGENCIES, TRAITS, PREFERENCES, OUTCOMES, PATIENTS, RULES,
   LAB_NAMES, LAB_COLOURS, SYSTEM_INFO, cardTitle,
-} from "./cards.js?v=10";
+} from "./cards.js?v=12";
 
 // ---------- random numbers (mulberry32, state kept in st.rs) ----------
 export function random(st) {
@@ -60,7 +60,7 @@ export function personalised(lab, sys) {
   return !!(sys && lab.parts[sys] && lab.parts[sys].kind !== "generic");
 }
 export function resultName(sys, res) {
-  return res ? res.name : `Normal (${SYSTEM_INFO[sys].normal})`;
+  return res ? res.name : SYSTEM_INFO[sys].normal.replace(/\.$/, "");
 }
 function txName(tx) {
   return TREATMENTS[tx].name;
@@ -74,6 +74,7 @@ export function newGame(cfg) {
   const st = {
     v: "0.8", seed, rs: seed, round: 0, log: [], testsUsed: 0, nextUid: 1, nextCard: 1,
     phase: "play", pending: null, reveal: null, simple: cfg.simple === true,
+    resolveOnClose: cfg.resolveOnClose === true, revealed: [],
     collaborate: cfg.simple !== true && cfg.collaborate !== false,
     stats: { emergencies: 0, rowUsed: 0, reshuffles: 0, collabAsked: 0, collabAccepted: 0 },
   };
@@ -222,10 +223,11 @@ function endRound(st) {
       st.open.splice(st.open.indexOf(c), 1);
       c.closedRound = st.round;
       st.closed.push(c);
-      closing.push(c.name);
+      closing.push(c);
     }
   }
-  log(st, `End of round ${st.round}: a heart on every open condition.${closing.length ? ` Closed: ${closing.join(", ")}.` : ""}`);
+  log(st, `End of round ${st.round}: a heart on every open condition.${closing.length ? ` Closed: ${closing.map((c) => c.name).join(", ")}.` : ""}`);
+  if (st.resolveOnClose) for (const c of closing) resolveCondition(st, c);
   st.firstPlayer = (st.firstPlayer + 1) % st.labs.length;
   if (!st.casePile.length && !st.open.length) reveal(st);
   else startRound(st);
@@ -234,6 +236,7 @@ function endRound(st) {
 // ---------- what a lab may do ----------
 function canTest(st, lab, sys) {
   if (st.preference.id === "scans" && st.testsUsed >= RULES.scansLimit) return false;
+  if (st.revealed.includes(sys)) return false; // v0.10: its real heart card is already face up
   if (st.simple) return !lab.tested.includes(sys);
   if (lab.data.includes(sys)) return false;
   return !personalised(lab, sys);
@@ -373,39 +376,66 @@ function answer(st, p, yes) {
   afterAction(st, p.asker);
 }
 
+// ---------- judging a recommendation ----------
+function judge(st, lab, c, tx) {
+  const s = c.system;
+  const res = s ? st.realHeart[s] : null;
+  const pers = personalised(lab, s);
+  const row = { cond: c.name, lab: lab.idx, tx: txName(tx), outcome: null, works: false, points: 0, how: "" };
+  if (res && res.tx === tx && (res.kind === "clash" || !pers)) {
+    row.how = res.kind === "clash" ? `${res.name}: ${res.text}` : `${res.name}, and the part is generic: it does not work.`;
+    return row;
+  }
+  const note = res && res.tx === tx ? `${res.name}, but the personalised part planned around it. ` : "";
+  if (!st.outcome.length) st.outcome = newOutcomeDeck(st);
+  const o = st.outcome.pop();
+  row.outcome = OUTCOMES[o].name;
+  if (o === "fail") row.how = `${note}Outcome card “${OUTCOMES[o].name}”: it does not work.`;
+  else if (o === "personal" && !pers) row.how = `${note}Outcome card “${OUTCOMES[o].name}”, and the part is ${s ? "generic" : "missing"}: it does not work.`;
+  else {
+    row.works = true;
+    row.points = c.points + (o === "recovery" ? 1 : 0);
+    row.how = `${note}Outcome card “${OUTCOMES[o].name}”: it works.`;
+  }
+  return row;
+}
+
+// v0.10: a closing condition is resolved at once. Its system's real heart card is turned face up
+// for everyone (if it is not already), then each recommendation is turned face up and judged.
+function resolveCondition(st, c) {
+  const s = c.system;
+  if (s && !st.revealed.includes(s)) {
+    st.revealed.push(s);
+    const res = st.realHeart[s];
+    for (const lab of st.labs) lab.known[s] = res;
+    log(st, `${c.name} is resolved: the ${s} real heart card is turned face up for everyone: ${resultName(s, res)}${res ? `. ${res.text}` : "."}`);
+  } else {
+    log(st, `${c.name} is resolved.`);
+  }
+  c.results = c.recs.map((r) => judge(st, st.labs[r.lab], c, r.card.tx));
+  for (const row of c.results) {
+    log(st, `${st.labs[row.lab].name}’s ${row.tx} for ${c.name}: ${row.how} ${row.works ? `+${row.points}` : "0 points"}`);
+  }
+  if (!c.results.length) log(st, `Nobody recommended a treatment for ${c.name}.`);
+}
+
 // ---------- the reveal ----------
 function reveal(st) {
   st.phase = "over";
   st.pending = null;
   const rows = [];
   const score = st.labs.map(() => ({ treatments: 0, tests: 0, parts: 0, markers: 0, works: 0, total: 0 }));
-  log(st, "The reveal: the real heart is turned face up. " + SYSTEMS.map((s) => `${s}: ${st.realHeart[s] ? st.realHeart[s].name : "Normal"}`).join("; ") + ".");
+  if (st.resolveOnClose) {
+    log(st, "The game is over: every condition has been resolved. Count the points.");
+  } else {
+    log(st, "The reveal: the real heart is turned face up. " + SYSTEMS.map((s) => `${s}: ${st.realHeart[s] ? st.realHeart[s].name : "Normal"}`).join("; ") + ".");
+  }
   for (const c of st.closed) {
-    for (const lab of st.labs) {
-      const r = c.recs.find((x) => x.lab === lab.idx);
-      if (!r) continue;
-      const tx = r.card.tx;
-      const s = c.system;
-      const res = s ? st.realHeart[s] : null;
-      const pers = personalised(lab, s);
-      const row = { cond: c.name, lab: lab.idx, tx: txName(tx), outcome: null, works: false, points: 0, how: "" };
-      if (res && res.tx === tx && (res.kind === "clash" || !pers)) {
-        row.how = res.kind === "clash" ? `${res.name}: ${res.text}` : `${res.name}, and the part is generic: it does not work.`;
-      } else {
-        const note = res && res.tx === tx ? `${res.name}, but the personalised part planned around it. ` : "";
-        if (!st.outcome.length) st.outcome = newOutcomeDeck(st);
-        const o = st.outcome.pop();
-        row.outcome = OUTCOMES[o].name;
-        if (o === "fail") row.how = `${note}Outcome card “${OUTCOMES[o].name}”: it does not work.`;
-        else if (o === "personal" && !pers) row.how = `${note}Outcome card “${OUTCOMES[o].name}”, and the part is ${s ? "generic" : "missing"}: it does not work.`;
-        else {
-          row.works = true;
-          row.points = c.points + (o === "recovery" ? 1 : 0);
-          row.how = `${note}Outcome card “${OUTCOMES[o].name}”: it works.`;
-        }
-      }
-      score[lab.idx].treatments += row.points;
-      score[lab.idx].works += row.works ? 1 : 0;
+    const results = st.resolveOnClose ? c.results || []
+      : st.labs.filter((lab) => c.recs.some((x) => x.lab === lab.idx)).map((lab) => judge(st, lab, c, c.recs.find((x) => x.lab === lab.idx).card.tx));
+    for (const row of results) {
+      score[row.lab].treatments += row.points;
+      score[row.lab].works += row.works ? 1 : 0;
       rows.push(row);
     }
   }
@@ -441,7 +471,8 @@ function reveal(st) {
 // ---------- what one lab may see ----------
 export function viewFor(st, v) {
   const over = st.phase === "over";
-  const recView = (c) => c.recs.map((r) => ({ lab: r.lab, tx: over || r.lab === v ? r.card.tx : null }));
+  // a recommendation is face down until its condition is resolved (or the game is over)
+  const recView = (c) => c.recs.map((r) => ({ lab: r.lab, tx: over || r.lab === v || c.results ? r.card.tx : null }));
   const condView = (c) => ({ ...c, recs: recView(c) });
   const p = st.pending;
   return {
@@ -452,8 +483,9 @@ export function viewFor(st, v) {
     patient: st.patient, preference: st.preference, collaborate: st.collaborate, simple: st.simple,
     realHeart: Object.fromEntries(SYSTEMS.map((s) => {
       const knows = over || (v != null && Object.prototype.hasOwnProperty.call(st.labs[v].known, s));
-      return [s, knows ? { known: true, res: st.realHeart[s] } : { known: false }];
+      return [s, knows ? { known: true, res: st.realHeart[s], faceUp: over || st.revealed.includes(s) } : { known: false }];
     })),
+    resolveOnClose: st.resolveOnClose, outcomeLeft: st.outcome.length,
     caseLeft: st.casePile.length, deckLeft: st.deck.length, discardCount: st.discard.length, testsUsed: st.testsUsed,
     open: st.open.map(condView), closed: st.closed.map(condView), row: st.row,
     labs: st.labs.map((l) => ({

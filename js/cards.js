@@ -3,9 +3,9 @@
 export const SYSTEMS = ["Electrical", "Mechanical", "Vascular"];
 
 export const SYSTEM_INFO = {
-  Electrical: { plain: "the wiring: rhythm", test: "ECG", normal: "Normal wiring. Average models are right for this patient." },
-  Mechanical: { plain: "the pump: muscle and valves", test: "Heart MRI", normal: "Normal pump. Average models are right for this patient." },
-  Vascular: { plain: "the pipes: arteries", test: "CT scan of the arteries", normal: "Normal pipes. Average models are right for this patient." },
+  Electrical: { plain: "the wiring: rhythm", test: "ECG", normal: "Normal: no trait in this system; any treatment can work." },
+  Mechanical: { plain: "the pump: muscle and valves", test: "Heart MRI", normal: "Normal: no trait in this system; any treatment can work." },
+  Vascular: { plain: "the pipes: arteries", test: "CT scan of the arteries", normal: "Normal: no trait in this system; any treatment can work." },
 };
 
 // key -> name, copies, kind (medicine, invasive, procedure), the trait to watch out for
