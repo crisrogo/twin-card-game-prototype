@@ -17,7 +17,9 @@ button[disabled] { opacity: 0.4; cursor: default; }
 .error { color: #aa151b; font-weight: bold; }
 .big { font-size: 22px; }
 header { background: #16151c; color: #fff; padding: 8px 12px; border-radius: 8px; font-size: 14px; }
-header .right { float: right; margin-top: -4px; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
+header .right { white-space: nowrap; }
+header button { margin: 0 0 0 2px; padding: 2px 8px; }
 .layout { display: grid; grid-template-columns: 1fr 340px; gap: 12px; align-items: start; }
 @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
 .flex { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -127,3 +129,7 @@ button.hl { background: #fff3c4; border-width: 2px; }
 @media (max-width: 1200px) { .mini-card { width: 132px; } }
 @media (max-height: 700px) { .dock { max-height: 55vh; } }
 @media (max-width: 900px) { .side { position: static; max-height: none !important; } }
+.topline { text-align: right; }
+.lang button { margin: 0 0 0 2px; padding: 2px 8px; font-size: 13px; }
+.lang button.on { background: #16151c; color: #fff; }
+header .lang button.on { background: #fff; color: #16151c; outline: 2px solid #fff; }

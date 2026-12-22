@@ -10,7 +10,7 @@ import os
 import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-FILES = ["index.html", "js/ui.js", "js/engine.js", "js/bots.js", "js/sim.js", "js/cards.js", "js/net.js"]
+FILES = ["index.html", "js/ui.js", "js/engine.js", "js/bots.js", "js/sim.js", "js/cards.js", "js/net.js", "js/i18n.js"]
 PATTERN = re.compile(r"\?v=(\d+)")
 
 
