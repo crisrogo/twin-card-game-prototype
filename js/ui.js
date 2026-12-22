@@ -1,9 +1,10 @@
 // The game screen: lobby, table, and controls. Plain DOM, no framework.
-import { newGame, decide, viewFor } from "./engine.js";
-import { botDecide, POOL } from "./bots.js";
-import { SYSTEMS, SYSTEM_INFO, TREATMENTS, RULES, LAB_NAMES, cardText, cardTitle } from "./cards.js";
-import * as net from "./net.js";
+import { newGame, decide, viewFor } from "./engine.js?v=3";
+import { botDecide, POOL } from "./bots.js?v=3";
+import { SYSTEMS, SYSTEM_INFO, TREATMENTS, RULES, LAB_NAMES, cardText, cardTitle } from "./cards.js?v=3";
+import * as net from "./net.js?v=3";
 
+const VERSION = "3"; // bump_version.py keeps this in step with the ?v= of every file
 const app = document.getElementById("app");
 const S = {
   mode: "lobby",          // lobby | local | host-wait | host | guest-wait | guest
@@ -43,7 +44,7 @@ function renderLobby() {
   const saved = localStorage.getItem("twincg-name") || "";
   app.innerHTML = `
   <h1>Cardiac twin card game: online prototype</h1>
-  <p class="sub">Rules v0.8. A bare-minimum prototype for trying the dynamics; the name of the game is still a placeholder.</p>
+  <p class="sub">Rules v0.8. A bare-minimum prototype for trying the dynamics; the name of the game is still a placeholder. Prototype version ${VERSION}.</p>
   <section class="panel">
     <label>Your name <input id="name" value="${esc(saved)}" placeholder="Your name"></label>
     <label>Your resting pulse, beats per minute <input id="pulse" type="number" min="30" max="200" value="70"></label>

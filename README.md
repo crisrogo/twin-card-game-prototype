@@ -28,6 +28,10 @@ then open http://localhost:8765. (The page uses JavaScript modules, so it must b
 - `js/ui.js`, `index.html`, `style.css`: the screen.
 - `js/sim.js`: bot-only games for checking balance. In the browser console: `const m = await import("./js/sim.js"); m.runBatch(1000, 3)`.
 
+## Changing it
+
+After changing any file, run `python bump_version.py` before you commit and push. It gives every file a new version number (`?v=N` in each address, and the version shown in the lobby), so browsers load the new copies at once.
+
 ## Not in this prototype
 
 The Flash! sand timer, the Junior variant, art, and any tie-break beyond personalised parts (a tie after that is shared).
