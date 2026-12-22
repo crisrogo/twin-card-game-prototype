@@ -1,4 +1,4 @@
-// Card data for rules v0.8 (design_notes.md, section 4; cards_v08.md). Same counts as simulation/simulate_v08.py.
+// Card data for the prototype (design_notes.md, section 4). Same counts as simulation/simulate_v08.py --v10s.
 
 export const SYSTEMS = ["Electrical", "Mechanical", "Vascular"];
 
@@ -8,41 +8,33 @@ export const SYSTEM_INFO = {
   Vascular: { plain: "the pipes: arteries", test: "CT scan of the arteries", normal: "Normal: no trait in this system; any treatment can work." },
 };
 
+// The smaller card set of the v0.10 trial (simulate_v08.py --v10s): 2 conditions per system and
+// 8 kinds of treatment. The full v0.8 set of 12 conditions and 12 treatments is in cards_v08.md.
 // key -> name, copies, kind (medicine, invasive, procedure), the trait to watch out for
 export const TREATMENTS = {
   "beta-blocker": { name: "Beta-blocker", copies: 4, kind: "medicine", watch: "Very weak pump (Mechanical conditions)" },
-  "antiarrhythmic": { name: "Antiarrhythmic drug", copies: 3, kind: "medicine", watch: "Long QT" },
-  "ACE inhibitor": { name: "ACE inhibitor", copies: 3, kind: "medicine", watch: null },
-  "water tablet": { name: "Water tablet", copies: 3, kind: "medicine", watch: null },
-  "antibiotics": { name: "Antibiotics", copies: 3, kind: "medicine", watch: null },
+  "antiarrhythmic": { name: "Antiarrhythmic drug", copies: 4, kind: "medicine", watch: "Long QT" },
+  "water tablet": { name: "Water tablet", copies: 4, kind: "medicine", watch: null },
+  "antibiotics": { name: "Antibiotics", copies: 2, kind: "medicine", watch: null },
   "ablation": { name: "Catheter ablation", copies: 3, kind: "invasive", watch: "Scar" },
-  "pacemaker": { name: "Pacemaker", copies: 3, kind: "invasive", watch: null },
-  "ICD": { name: "ICD", copies: 2, kind: "invasive", watch: null },
-  "stent": { name: "Stent", copies: 3, kind: "invasive", watch: "Calcified arteries" },
-  "bypass": { name: "Bypass surgery", copies: 2, kind: "invasive", watch: "Narrowing all along" },
   "valve replacement": { name: "Valve replacement", copies: 3, kind: "invasive", watch: "Unusual valve shape" },
-  "electric shock": { name: "Electric shock", copies: 2, kind: "procedure", watch: null },
+  "stent": { name: "Stent", copies: 4, kind: "invasive", watch: "Calcified arteries" },
+  "bypass": { name: "Bypass surgery", copies: 3, kind: "invasive", watch: "Narrowing all along" },
 };
 
 export const CONDITIONS = [
-  { key: "af", name: "Atrial fibrillation", system: "Electrical", treatedBy: ["beta-blocker", "antiarrhythmic", "ablation", "electric shock"], urgent: false },
-  { key: "block", name: "Heart block", system: "Electrical", treatedBy: ["pacemaker"], urgent: false },
-  { key: "vt", name: "Ventricular tachycardia", system: "Electrical", treatedBy: ["antiarrhythmic", "ablation", "ICD"], urgent: true },
-  { key: "flutter", name: "Atrial flutter", system: "Electrical", treatedBy: ["beta-blocker", "ablation", "electric shock"], urgent: false },
-  { key: "hf", name: "Heart failure", system: "Mechanical", treatedBy: ["ACE inhibitor", "beta-blocker", "water tablet"], urgent: false },
-  { key: "stiff", name: "Stiff valve", system: "Mechanical", treatedBy: ["valve replacement"], urgent: false },
-  { key: "thick", name: "Inherited thick heart muscle", system: "Mechanical", treatedBy: ["beta-blocker", "ICD"], urgent: false },
+  { key: "af", name: "Atrial fibrillation", system: "Electrical", treatedBy: ["beta-blocker", "antiarrhythmic", "ablation"], urgent: false },
+  { key: "vt", name: "Ventricular tachycardia", system: "Electrical", treatedBy: ["antiarrhythmic", "ablation"], urgent: true },
+  { key: "hf", name: "Heart failure", system: "Mechanical", treatedBy: ["beta-blocker", "water tablet"], urgent: false },
   { key: "leaky", name: "Leaky valve", system: "Mechanical", treatedBy: ["valve replacement", "water tablet"], urgent: false },
-  { key: "blocked", name: "Blocked artery", system: "Vascular", treatedBy: ["stent", "bypass"], urgent: true },
   { key: "narrowed", name: "Narrowed artery", system: "Vascular", treatedBy: ["beta-blocker", "stent", "bypass"], urgent: false },
-  { key: "hbp", name: "High blood pressure", system: "Vascular", treatedBy: ["ACE inhibitor", "beta-blocker", "water tablet"], urgent: false },
-  { key: "aorta", name: "Bulging aorta", system: "Vascular", treatedBy: ["stent", "beta-blocker"], urgent: false },
+  { key: "blocked", name: "Blocked artery", system: "Vascular", treatedBy: ["stent", "bypass"], urgent: true },
 ];
 
 export const EMERGENCIES = [
   { key: "infection", name: "New infection", system: null, treatedBy: ["antibiotics"], copies: 2 },
   { key: "fluid", name: "Fluid on the lungs", system: "Mechanical", treatedBy: ["water tablet"], copies: 1 },
-  { key: "fast", name: "Sudden fast heartbeat", system: "Electrical", treatedBy: ["electric shock", "antiarrhythmic"], copies: 1 },
+  { key: "fast", name: "Sudden fast heartbeat", system: "Electrical", treatedBy: ["antiarrhythmic"], copies: 1 },
 ];
 
 // "clash": the treatment never works in that system. "block": it works only with a personalised part there.

@@ -12,7 +12,7 @@
 import {
   SYSTEMS, TREATMENTS, CONDITIONS, EMERGENCIES, TRAITS, PREFERENCES, OUTCOMES, PATIENTS, RULES,
   LAB_NAMES, LAB_COLOURS, SYSTEM_INFO, cardTitle,
-} from "./cards.js?v=12";
+} from "./cards.js?v=13";
 
 // ---------- random numbers (mulberry32, state kept in st.rs) ----------
 export function random(st) {
@@ -74,7 +74,7 @@ export function newGame(cfg) {
   const st = {
     v: "0.8", seed, rs: seed, round: 0, log: [], testsUsed: 0, nextUid: 1, nextCard: 1,
     phase: "play", pending: null, reveal: null, simple: cfg.simple === true,
-    resolveOnClose: cfg.resolveOnClose === true, revealed: [],
+    resolveOnClose: cfg.resolveOnClose === true, revealed: [], normalCards: cfg.normalCards ?? 2,
     collaborate: cfg.simple !== true && cfg.collaborate !== false,
     stats: { emergencies: 0, rowUsed: 0, reshuffles: 0, collabAsked: 0, collabAccepted: 0 },
   };
@@ -98,7 +98,8 @@ export function newGame(cfg) {
   // The real heart: one card per system, from 2 Normal + 2 traits
   st.realHeart = {};
   for (const s of SYSTEMS) {
-    const t = shuffle(st, [null, null, TRAITS[s][0], TRAITS[s][1]])[0];
+    // each real heart deck: Normal cards (2 in v0.8 and v0.9; 1 in the trial) and the system's 2 traits
+    const t = shuffle(st, [...Array(st.normalCards).fill(null), TRAITS[s][0], TRAITS[s][1]])[0];
     // v0.9: every trait simply stops its treatment
     st.realHeart[s] = t && st.simple ? { ...t, kind: "clash", text: t.simpleText || t.text } : t;
   }
@@ -480,7 +481,7 @@ export function viewFor(st, v) {
     pending: p ? { ...p } : null,
     legal: p && p.type === "turn" && p.lab === v ? legal(st, v) : null,
     drawn: p && p.lab === v ? st.lastDrawn : null,
-    patient: st.patient, preference: st.preference, collaborate: st.collaborate, simple: st.simple,
+    patient: st.patient, preference: st.preference, collaborate: st.collaborate, simple: st.simple, normalCards: st.normalCards,
     realHeart: Object.fromEntries(SYSTEMS.map((s) => {
       const knows = over || (v != null && Object.prototype.hasOwnProperty.call(st.labs[v].known, s));
       return [s, knows ? { known: true, res: st.realHeart[s], faceUp: over || st.revealed.includes(s) } : { known: false }];

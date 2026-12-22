@@ -1,8 +1,8 @@
 // Scripted labs: the five strategies of simulation/simulate_v08.py, ported to the rules engine.
 // A bot uses only what its lab may know: its hand, the shared cards, its own results, and public cards.
 
-import { SYSTEMS, TRAITS, OUTCOMES } from "./cards.js?v=12";
-import { legal, personalised, random } from "./engine.js?v=12";
+import { SYSTEMS, TRAITS, OUTCOMES } from "./cards.js?v=13";
+import { legal, personalised, random } from "./engine.js?v=13";
 
 export const STRATEGIES = {
   fast: "Fast: generic parts, then simulate early",
@@ -28,7 +28,7 @@ function value(st, lab, cond, tx) {
     if (res && res.tx === tx && (res.kind === "clash" || !pers)) return 0;
     return ev;
   }
-  if (TRAITS[s].some((t) => t.tx === tx)) return 0.75 * ev; // 1 chance in 4 that this system holds that trait
+  if (TRAITS[s].some((t) => t.tx === tx)) return (1 - 1 / (st.normalCards + 2)) * ev; // the chance that this system holds that trait
   return ev;
 }
 const closing = (cond) => cond.hearts + 1 >= cond.need;

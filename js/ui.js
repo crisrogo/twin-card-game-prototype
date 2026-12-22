@@ -1,10 +1,10 @@
 // The game screen: lobby, table, and controls. Plain DOM, no framework.
-import { newGame, decide, viewFor } from "./engine.js?v=12";
-import { botDecide, POOL_SIMPLE as POOL } from "./bots.js?v=12";
-import { SYSTEMS, SYSTEM_INFO, TREATMENTS, TREATS, TREAT_SYSTEMS, RULES, LAB_NAMES, cardTitle } from "./cards.js?v=12";
-import * as net from "./net.js?v=12";
+import { newGame, decide, viewFor } from "./engine.js?v=13";
+import { botDecide, POOL_SIMPLE as POOL } from "./bots.js?v=13";
+import { SYSTEMS, SYSTEM_INFO, TREATMENTS, TREATS, TREAT_SYSTEMS, RULES, LAB_NAMES, cardTitle } from "./cards.js?v=13";
+import * as net from "./net.js?v=13";
 
-const VERSION = "12"; // bump_version.py keeps this in step with the ?v= of every file
+const VERSION = "13"; // bump_version.py keeps this in step with the ?v= of every file
 const app = document.getElementById("app");
 const S = {
   mode: "lobby",          // lobby | local | host-wait | host | guest-wait | guest
@@ -50,7 +50,7 @@ function renderLobby() {
   const saved = localStorage.getItem("twincg-name") || "";
   app.innerHTML = `
   <h1>Cardiac twin card game: online prototype</h1>
-  <p class="sub">Rules v0.10 trial: each condition is resolved when it closes. Personalised parts, Collaborate, and preference cards are set aside for now. A bare-minimum prototype for trying the dynamics; the name of the game is still a placeholder. Prototype version ${VERSION}.</p>
+  <p class="sub">Rules v0.10 trial: each condition is resolved when it closes; 6 conditions and 8 treatments; a trait in two systems out of three. Personalised parts, Collaborate, and preference cards are set aside for now. A bare-minimum prototype for trying the dynamics; the name of the game is still a placeholder. Prototype version ${VERSION}.</p>
   <section class="panel goal">${GOAL}</section>
   <section class="panel">
     <label>Your name <input id="name" value="${esc(saved)}" placeholder="Your name"></label>
@@ -108,7 +108,7 @@ function startLocal() {
   S.speed = BOT_SPEED;
   const labs = [{ name: LAB_NAMES[0], player: me.name, kind: "human", pulse: me.pulse }];
   for (let k = 0; k < nbots; k++) labs.push(botLab(LAB_NAMES[k + 1]));
-  S.settings = { labs, preference: "none", simple: true, resolveOnClose: true };
+  S.settings = { labs, preference: "none", simple: true, resolveOnClose: true, normalCards: 1 };
   S.mode = "local";
   S.me = 0;
   begin();
@@ -193,7 +193,7 @@ function startOnline() {
     { name: LAB_NAMES[1], player: S.guest.name, kind: "remote", pulse: S.guest.pulse },
   ];
   for (let k = 0; k < nbots; k++) labs.push(botLab(LAB_NAMES[k + 2]));
-  S.settings = { labs, preference: "none", simple: true, resolveOnClose: true };
+  S.settings = { labs, preference: "none", simple: true, resolveOnClose: true, normalCards: 1 };
   S.mode = "host";
   S.me = 0;
   S.guestIdx = 1;
@@ -551,12 +551,7 @@ function render() {
       <aside class="panel log"><h3>What happened</h3><ul>${log}</ul></aside>
     </div>
   </div>${dock}`;
-  // keep the table clear of the pinned bar
-  const bar = app.querySelector(".dock");
-  const h = bar ? bar.offsetHeight : 0;
-  app.style.paddingBottom = h ? `${h + 16}px` : "";
-  const side = app.querySelector(".side");
-  if (side) side.style.maxHeight = `calc(100vh - ${h + 24}px)`;
+  fitToWindow();
 
   app.querySelectorAll(".card.click").forEach((el) => {
     el.onclick = () => {
@@ -582,5 +577,19 @@ function render() {
     if (b) b.onclick = () => { if (S.mode === "local" || confirm("Leave this game?")) leave(); };
   }
 }
+
+// Keep the table clear of the pinned bar, now and whenever the window changes size
+function fitToWindow() {
+  const bar = app.querySelector(".dock");
+  const h = bar ? bar.offsetHeight : 0;
+  app.style.paddingBottom = h ? `${h + 16}px` : "";
+  const side = app.querySelector(".side");
+  if (side) side.style.maxHeight = `calc(100vh - ${h + 24}px)`;
+}
+let resizeTimer = null;
+window.addEventListener("resize", () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => (S.view && S.mode !== "lobby" ? render() : fitToWindow()), 100);
+});
 
 renderLobby();
