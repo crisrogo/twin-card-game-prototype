@@ -12,7 +12,7 @@
 import {
   SYSTEMS, TREATMENTS, CONDITIONS, EMERGENCIES, TRAITS, PREFERENCES, OUTCOMES, PATIENTS, RULES,
   LAB_NAMES, LAB_COLOURS, SYSTEM_INFO, cardTitle,
-} from "./cards.js?v=7";
+} from "./cards.js?v=10";
 
 // ---------- random numbers (mulberry32, state kept in st.rs) ----------
 export function random(st) {
@@ -68,6 +68,7 @@ function txName(tx) {
 
 // ---------- setup ----------
 // cfg = { labs: [{ name, kind: "human" | "remote" | "bot", strategy, pulse }], preference, seed, collaborate }
+// preference: an id, "random", or "none" (no preference card: no limits; the prototype uses "none")
 export function newGame(cfg) {
   const seed = (cfg.seed ?? Math.floor(Math.random() * 2 ** 31)) >>> 0;
   const st = {
@@ -85,8 +86,12 @@ export function newGame(cfg) {
   const prefs = PREFERENCES.filter((p) => !(st.simple && p.v08Only));
   let pref = cfg.preference || "default";
   if (pref === "random") pref = pick(st, prefs).id;
-  const chosen = prefs.find((p) => p.id === pref) || prefs[0];
-  st.preference = { ...chosen, rule: st.simple && chosen.v09Rule ? chosen.v09Rule : chosen.rule };
+  if (pref === "none") {
+    st.preference = { id: "none", quote: "", rule: "" };
+  } else {
+    const chosen = prefs.find((p) => p.id === pref) || prefs[0];
+    st.preference = { ...chosen, rule: st.simple && chosen.v09Rule ? chosen.v09Rule : chosen.rule };
+  }
   st.patient = pick(st, PATIENTS);
 
   // The real heart: one card per system, from 2 Normal + 2 traits
@@ -120,7 +125,7 @@ export function newGame(cfg) {
   for (const lab of st.labs) if (lab.pulse == null) lab.pulse = 60 + Math.floor(random(st) * 21);
   const low = Math.min(...st.labs.map((l) => l.pulse));
   st.firstPlayer = pick(st, st.labs.filter((l) => l.pulse === low)).idx;
-  log(st, `Patient ${st.patient}. Preference: “${st.preference.quote}” ${st.preference.rule}`);
+  log(st, `Patient ${st.patient}.` + (st.preference.id === "none" ? "" : ` Preference: “${st.preference.quote}” ${st.preference.rule}`));
   log(st, `Pulses: ${st.labs.map((l) => `${l.name} ${l.pulse}`).join(", ")}. ${st.labs[st.firstPlayer].name} starts.`);
   startRound(st);
   return st;

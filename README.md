@@ -6,7 +6,7 @@ Rival research labs build digital twins of one patient, one part per system of t
 
 ## Play
 
-- **Against bots:** choose 1 to 4 scripted labs. Each plays one of four strategies (fast, complete, tester, balanced), chosen at random. No AI models: fixed rules of thumb. The patient's preference card and the shuffle are random in every game.
+- **Against bots:** choose 1 to 4 scripted labs. Each plays one of four strategies (fast, complete, tester, balanced), chosen at random. No AI models: fixed rules of thumb. The shuffle is random in every game.
 - **With one more person:** one player creates a room and shares the 4-letter code; the other joins with it. The host's browser runs the game; bots can fill more seats. The connection uses [PeerJS](https://peerjs.com/) (WebRTC); the public PeerJS server is used only to connect the two browsers, and nothing is stored. Some strict networks block WebRTC.
 
 The cheat sheet sits beside the game while you play. Every card on screen shows its own rule.
@@ -34,6 +34,6 @@ After changing any file, run `python bump_version.py` before you commit and push
 
 ## Not in this prototype
 
-Personalised twin parts and Collaborate (rules v0.8) are set aside for now; the engine and bots still support them (`newGame({ simple: false })`), but the screen does not show them.
+The patient's preference cards are left out of the prototype for now (every patient accepts any treatment). Personalised twin parts and Collaborate (rules v0.8) are set aside for now; the engine and bots still support them (`newGame({ simple: false })`), but the screen does not show them.
 
 The Flash! sand timer, the Junior variant, art, and any tie-break beyond personalised parts (a tie after that is shared).

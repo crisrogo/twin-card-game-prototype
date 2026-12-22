@@ -1,10 +1,10 @@
 // The game screen: lobby, table, and controls. Plain DOM, no framework.
-import { newGame, decide, viewFor } from "./engine.js?v=7";
-import { botDecide, POOL_SIMPLE as POOL } from "./bots.js?v=7";
-import { SYSTEMS, SYSTEM_INFO, TREATMENTS, TREATS, TREAT_SYSTEMS, RULES, LAB_NAMES, cardTitle } from "./cards.js?v=7";
-import * as net from "./net.js?v=7";
+import { newGame, decide, viewFor } from "./engine.js?v=10";
+import { botDecide, POOL_SIMPLE as POOL } from "./bots.js?v=10";
+import { SYSTEMS, SYSTEM_INFO, TREATMENTS, TREATS, TREAT_SYSTEMS, RULES, LAB_NAMES, cardTitle } from "./cards.js?v=10";
+import * as net from "./net.js?v=10";
 
-const VERSION = "7"; // bump_version.py keeps this in step with the ?v= of every file
+const VERSION = "10"; // bump_version.py keeps this in step with the ?v= of every file
 const app = document.getElementById("app");
 const S = {
   mode: "lobby",          // lobby | local | host-wait | host | guest-wait | guest
@@ -60,7 +60,7 @@ function renderLobby() {
   <section class="panel">
     <h2>Play against bots</h2>
     <label>Bots <select id="nbots">${[1, 2, 3, 4].map((n) => `<option ${n === 2 ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-    <p class="hint">Each bot plays one of four strategies, chosen at random. The patient’s preference card is dealt at random.</p>
+    <p class="hint">Each bot plays one of four strategies, chosen at random.</p>
     <button id="startBots">Start</button>
   </section>
   <section class="panel">
@@ -108,7 +108,7 @@ function startLocal() {
   S.speed = BOT_SPEED;
   const labs = [{ name: LAB_NAMES[0], player: me.name, kind: "human", pulse: me.pulse }];
   for (let k = 0; k < nbots; k++) labs.push(botLab(LAB_NAMES[k + 1]));
-  S.settings = { labs, preference: "random", simple: true };
+  S.settings = { labs, preference: "none", simple: true };
   S.mode = "local";
   S.me = 0;
   begin();
@@ -164,7 +164,7 @@ function renderHostWait() {
     <p class="big">Room code: <b>${esc(S.code)}</b></p>
     <p>${S.guest ? `<b>${esc(S.guest.name)}</b> has joined (pulse ${S.guest.pulse}).` : "Waiting for the other player to join with this code..."}</p>
     <label>Extra bots <select id="nbots">${[0, 1, 2, 3].map((n) => `<option>${n}</option>`).join("")}</select></label>
-    <p class="hint">Bots play random strategies; the patient’s preference card is dealt at random.</p>
+    <p class="hint">Bots play random strategies.</p>
     <button id="startOnline" ${S.guest ? "" : "disabled"}>Start the game</button>
     <button id="leave">Leave</button>
     <p class="status">${esc(S.error)}</p>
@@ -193,7 +193,7 @@ function startOnline() {
     { name: LAB_NAMES[1], player: S.guest.name, kind: "remote", pulse: S.guest.pulse },
   ];
   for (let k = 0; k < nbots; k++) labs.push(botLab(LAB_NAMES[k + 2]));
-  S.settings = { labs, preference: "random", simple: true };
+  S.settings = { labs, preference: "none", simple: true };
   S.mode = "host";
   S.me = 0;
   S.guestIdx = 1;
@@ -349,6 +349,30 @@ function cardHTML(c, opts = {}) {
     ${top}${body}${statusBlock}</div>`;
 }
 
+// A compact card for the pinned bar. The full card text is in its tooltip.
+function cardMini(c, opts = {}) {
+  const st = opts.status;
+  const state = st ? (st.ok ? "ok" : "no") : "";
+  const cls = c.type === "part" ? sysClass(c.sys) : c.type === "test" ? "test b-" + c.sys[0] : "tx k-" + TREATMENTS[c.tx].kind;
+  let sub = "Twin part";
+  let tip = `Lets your lab simulate treatments for ${c.type === "part" ? c.sys : ""} conditions.`;
+  if (c.type === "test") {
+    sub = `${sysTag(c.sys)} test`;
+    tip = `Look, alone, at the real heart’s ${c.sys} card. Keep it face up: 1 point at the end.`;
+  } else if (c.type === "tx") {
+    const t = TREATMENTS[c.tx];
+    sub = `${esc(t.kind)}: ${TREAT_SYSTEMS[c.tx].map(sysTag).join(" ")}`;
+    tip = `Treats: ${TREATS[c.tx].join(", ")}.${t.watch ? ` Watch out: ${t.watch}.` : ""}`;
+  }
+  const line = st ? (st.ok ? st.lines.find((l) => l.startsWith("✓")) : st.lines[0]).replace(/ \(it is an? \w+ condition\)/, "") : "";
+  const more = st && st.lines.length > 1 ? ` <span class="more">+${st.lines.length - 1} more</span>` : "";
+  const fullTip = st ? `${tip}\n${st.lines.join("\n")}` : tip;
+  return `<div class="card mini-card ${cls} ${state} ${opts.selected ? "selected" : ""} ${opts.click ? "click" : ""}" data-card="${c.id}" title="${esc(fullTip)}">
+    <div class="ct">${esc(cardTitle(c))}${opts.isNew ? ' <span class="new">New</span>' : ""}</div>
+    <div class="cs">${sub}</div>
+    ${st ? `<div class="st ${state}">${esc(line)}${more}</div>` : ""}</div>`;
+}
+
 function condHTML(c, v) {
   const hearts = "♥".repeat(c.hearts) + "♡".repeat(c.need - c.hearts);
   const recs = c.recs.map((r) => {
@@ -446,13 +470,13 @@ function actionsHTML(v) {
     return stt ? stt.lines.filter((l) => l.startsWith("✗") && !l.includes("No open condition")).map((l) => `${txName(c.tx)}: ${l.slice(2)}`) : [];
   }))];
   const unusable = why.length ? `<div class="whynot"><b>Treatments in your hand or the shared cards that you cannot simulate yet:</b><ul>${why.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div>` : "";
-  return `<p>Your card for this turn is drawn (marked <span class="new">New</span> in your hand). Now choose <b>one</b> action, from your hand or the shared cards:</p>
+  return `<p class="small">Choose <b>one</b> action. The card you just drew is marked <span class="new">New</span>.</p>
     ${group("Build a twin part:", builds, "no part card for a system you are missing")}
     ${group("Test a system:", tests, "no test card you can use")}
     ${group("Simulate a treatment:", sims, "no treatment card for an open condition in a system your twin models")}
     ${v.collaborate ? group("Collaborate (if they refuse, your turn ends):", collabs, collabNone) : ""}
     <div class="grp"><b>Or:</b> <button data-act='{"type":"pass"}'>No action: draw 1 more card</button></div>
-    ${unusable}<p class="small">Click a card to highlight the actions that use it.</p>`;
+    <p class="small">Click a card to highlight the actions that use it.</p>`;
 }
 
 function revealHTML(v) {
@@ -481,14 +505,26 @@ function render() {
   const canPick = myTurn && v.pending.type === "turn";
   const discarding = myTurn && v.pending.type === "discard";
   const openNames = v.open.map((c) => c.name);
-  const hand = (me.hand || []).map((c) => cardHTML(c, {
+  const hand = (me.hand || []).map((c) => cardMini(c, {
     click: canPick || discarding,
     selected: S.selected === c.id || S.discards.has(c.id),
     isNew: c.id === v.drawn,
     status: statusFor(v, c),
     openNames,
   })).join("");
-  const row = v.row.map((c) => cardHTML(c, { click: canPick, selected: S.selected === c.id, status: statusFor(v, c), openNames })).join("");
+  const row = v.row.map((c) => cardMini(c, { click: canPick, selected: S.selected === c.id, status: statusFor(v, c), openNames })).join("");
+  const recent = v.log.slice(-3).reverse().map((e) => `<li class="${e.to != null ? "private" : ""}">${esc(e.text)}</li>`).join("");
+  const dock = v.phase === "over" ? "" : `
+  <div class="dock">
+    <div class="dock-cards">
+      <div class="dock-row"><div class="dock-label">Your hand (${me.handCount} of ${RULES.handLimit})</div><div class="flex">${hand}</div></div>
+      <div class="dock-row"><div class="dock-label">Shared cards: any lab may use one in place of a card from its hand</div><div class="flex">${row}</div></div>
+    </div>
+    <div class="dock-actions">
+      <div class="status">${statusHTML(v)}${S.error ? ` <span class="error">${esc(S.error)}</span>` : ""}</div>
+      ${myTurn ? actionsHTML(v) : `<ul class="recent">${recent}</ul>`}
+    </div>
+  </div>`;
   const log = v.log.slice(-80).reverse().map((e) => `<li class="${e.to != null ? "private" : ""}">${e.round ? `<span class="small">R${e.round}</span> ` : ""}${esc(e.text)}</li>`).join("");
   const scans = v.preference.id === "scans" ? ` · tests used: ${v.testsUsed} of ${RULES.scansLimit}` : "";
   app.innerHTML = `
@@ -497,17 +533,14 @@ function render() {
     <button id="lobbyTop" class="right">Leave</button>
   </header>
   <section class="goal goalbar">${GOAL}</section>
-  <div class="status">${statusHTML(v)}${S.error ? ` <span class="error">${esc(S.error)}</span>` : ""}</div>
-  ${myTurn ? `<section class="panel actions">${actionsHTML(v)}</section>` : ""}
+  ${v.phase === "over" ? `<div class="status">${statusHTML(v)}</div>` : ""}
   <div class="layout">
     <div class="main">
       <section class="panel"><h3>The patient: ${esc(v.patient)}</h3>
-        <div class="flex"><div class="pref"><div class="ct">Preference</div><div class="cx">“${esc(v.preference.quote)}”</div><div class="cx"><b>${esc(v.preference.rule)}</b></div></div>${realHeartHTML(v)}</div>
+        <div class="flex">${v.preference.id === "none" ? "" : `<div class="pref"><div class="ct">Preference</div><div class="cx">“${esc(v.preference.quote)}”</div><div class="cx"><b>${esc(v.preference.rule)}</b></div></div>`}${realHeartHTML(v)}</div>
       </section>
       <section class="panel"><h3>Open conditions</h3><div class="flex">${v.open.map((c) => condHTML(c, v)).join("") || '<span class="small">None</span>'}</div>
         ${v.closed.length ? `<h3>Closed</h3><div class="flex">${v.closed.map((c) => condHTML(c, v)).join("")}</div>` : ""}</section>
-      <section class="panel"><h3>Shared cards</h3><p class="small">4 face-up cards that any lab may use. On your turn you may use one in place of a card from your hand; a new one goes out from the deck at once.</p><div class="flex">${row}</div></section>
-      <section class="panel"><h3>Your hand (${me.handCount} of ${RULES.handLimit})</h3><div class="flex">${hand}</div></section>
       <section class="panel"><h3>Labs</h3>${v.labs.map((l) => labHTML(v, l)).join("")}</section>
       ${revealHTML(v)}
     </div>
@@ -515,7 +548,13 @@ function render() {
       <section class="panel cheat">${cheatBody()}</section>
       <aside class="panel log"><h3>What happened</h3><ul>${log}</ul></aside>
     </div>
-  </div>`;
+  </div>${dock}`;
+  // keep the table clear of the pinned bar
+  const bar = app.querySelector(".dock");
+  const h = bar ? bar.offsetHeight : 0;
+  app.style.paddingBottom = h ? `${h + 16}px` : "";
+  const side = app.querySelector(".side");
+  if (side) side.style.maxHeight = `calc(100vh - ${h + 24}px)`;
 
   app.querySelectorAll(".card.click").forEach((el) => {
     el.onclick = () => {
