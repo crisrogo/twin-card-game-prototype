@@ -1,0 +1,462 @@
+// The game screen: lobby, table, and controls. Plain DOM, no framework.
+import { newGame, decide, viewFor } from "./engine.js";
+import { botDecide, STRATEGIES, POOL } from "./bots.js";
+import { SYSTEMS, SYSTEM_INFO, TREATMENTS, PREFERENCES, RULES, LAB_NAMES, cardText, cardTitle } from "./cards.js";
+import * as net from "./net.js";
+
+const app = document.getElementById("app");
+const S = {
+  mode: "lobby",          // lobby | local | host-wait | host | guest-wait | guest
+  st: null,               // the game state (local and host only)
+  me: 0,                  // my lab
+  view: null,             // what I may see
+  selected: null,         // selected card id
+  discards: new Set(),
+  speed: 700,
+  timer: null,
+  conn: null,             // network connection
+  code: "",
+  guest: null,            // { name, pulse } when hosting
+  guestIdx: 1,
+  settings: null,         // to play again
+  msg: "",
+  error: "",
+};
+
+const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const sysClass = (s) => (s ? "sys-" + s[0] : "sys-X");
+const txName = (tx) => TREATMENTS[tx].name;
+const labName = (v, i) => {
+  const l = v.labs[i];
+  return l.player ? `${l.name} (${l.player})` : l.name;
+};
+
+// ---------------- lobby ----------------
+function prefOptions(withRandom) {
+  return PREFERENCES.map((p) => `<option value="${p.id}">${esc(p.quote)}</option>`).join("")
+    + (withRandom ? `<option value="random">Random</option>` : "");
+}
+function you() {
+  const name = (document.getElementById("name")?.value || "").trim() || "Player";
+  const pulse = parseInt(document.getElementById("pulse")?.value, 10);
+  localStorage.setItem("twincg-name", name);
+  return { name, pulse: Number.isFinite(pulse) ? pulse : 70 };
+}
+
+function renderLobby() {
+  const saved = localStorage.getItem("twincg-name") || "";
+  app.innerHTML = `
+  <h1>Cardiac twin card game: online prototype</h1>
+  <p class="sub">Rules v0.8. A bare-minimum prototype for trying the dynamics; the name of the game is still a placeholder.</p>
+  <section class="panel">
+    <label>Your name <input id="name" value="${esc(saved)}" placeholder="Your name"></label>
+    <label>Your resting pulse, beats per minute <input id="pulse" type="number" min="30" max="200" value="70"></label>
+    <p class="hint">Count your pulse for 15 seconds and multiply by 4. The lowest heart rate starts.</p>
+  </section>
+  <section class="panel">
+    <h2>Play against bots</h2>
+    <label>Bots <select id="nbots">${[1, 2, 3, 4].map((n) => `<option ${n === 2 ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+    <label>Bot strategy <select id="strat"><option value="mixed">Mixed: a random strategy for each bot</option>${POOL.map((s) => `<option value="${s}">${esc(STRATEGIES[s])}</option>`).join("")}</select></label>
+    <label>Patient preference <select id="pref">${prefOptions(true)}</select></label>
+    <label>Bot speed <select id="speed"><option value="1500">Slow</option><option value="700" selected>Normal</option><option value="150">Fast</option></select></label>
+    <label>Seed <input id="seed" placeholder="random"></label>
+    <button id="startBots">Start</button>
+  </section>
+  <section class="panel">
+    <h2>Play online with one more player</h2>
+    <p>One of you creates a room and shares the code; the other joins with it. Bots can fill more seats.</p>
+    <button id="create">Create a room</button>
+    <span class="or">or</span>
+    <label class="inline">Room code <input id="code" maxlength="4" size="5" style="text-transform:uppercase"></label>
+    <button id="join">Join</button>
+    <p class="status">${esc(S.msg)}</p>
+  </section>
+  ${cheatSheet()}`;
+  document.getElementById("startBots").onclick = startLocal;
+  document.getElementById("create").onclick = createRoom;
+  document.getElementById("join").onclick = joinRoomUI;
+}
+
+function cheatSheet() {
+  return `<details class="panel"><summary>How to play: the cheat sheet</summary>
+  <p><b>The idea.</b> Each player leads a lab that builds a digital twin of one patient, one part per system (Electrical, Mechanical, Vascular), and uses it to simulate treatments. One condition of the patient’s case turns up each round. The real heart (three face-down cards) says how this patient differs from the average. At the end it is turned over and each lab scores.</p>
+  <p><b>Your turn.</b> Draw 1. Then do one thing, with a card from your hand or the open row:</p>
+  <ul>
+  <li><b>Build</b> a twin part. Your test for that system in front of you? It is tucked under: personalised.</li>
+  <li><b>Test:</b> look at one real heart card. Your part in that system becomes personalised; no part yet, the test waits for it.</li>
+  <li><b>Simulate:</b> a treatment face down by an open condition it treats. You need a part in that condition’s system. Once per condition.</li>
+  <li><b>Collaborate:</b> ask a lab that has tested a system where you have a generic part. If they agree, you see the card, and their marker personalises your part (+1 point for them). If they refuse, your action is spent.</li>
+  <li><b>Nothing:</b> draw 1 more. Keep at most 6 cards.</li>
+  </ul>
+  <p><b>Emergencies</b> come from the lab deck: they close at the end of the round they turn up.</p>
+  <p><b>End of round.</b> A heart on every open condition; outlines full: closed.</p>
+  <p><b>Scoring.</b> A treatment that works: its condition’s points. A part: 1 (a generic part where the real heart shows a trait: 0). Your marker on a rival’s part: 1. Tie: more personalised parts.</p>
+  </details>`;
+}
+
+// ---------------- starting games ----------------
+function startLocal() {
+  const me = you();
+  const nbots = parseInt(document.getElementById("nbots").value, 10);
+  const strat = document.getElementById("strat").value;
+  const seedText = document.getElementById("seed").value.trim();
+  S.speed = parseInt(document.getElementById("speed").value, 10);
+  const labs = [{ name: LAB_NAMES[0], player: me.name, kind: "human", pulse: me.pulse }];
+  for (let k = 0; k < nbots; k++) {
+    const s = strat === "mixed" ? POOL[Math.floor(Math.random() * POOL.length)] : strat;
+    labs.push({ name: LAB_NAMES[k + 1], player: `bot, ${s}`, kind: "bot", strategy: s });
+  }
+  S.settings = { labs, preference: document.getElementById("pref").value, seed: seedText ? parseInt(seedText, 10) : undefined };
+  S.mode = "local";
+  S.me = 0;
+  begin();
+}
+
+function begin(again = false) {
+  const cfg = { ...S.settings };
+  if (again) cfg.seed = undefined;
+  S.st = newGame(cfg);
+  S.selected = null;
+  S.discards.clear();
+  S.error = "";
+  refresh();
+}
+
+// ---------------- online ----------------
+async function createRoom() {
+  const me = you();
+  S.code = net.newCode();
+  S.msg = "Opening a room...";
+  renderLobby();
+  try {
+    S.conn = await net.hostRoom(S.code, {
+      onOpen: () => { S.mode = "host-wait"; S.me = 0; S.hostYou = me; renderHostWait(); },
+      onGuest: () => { S.msg = "A player connected."; },
+      onData: (m) => hostReceive(m),
+      onClose: () => { S.guestGone = true; S.error = "The other player has left the room."; if (S.mode === "host") refresh(); else renderHostWait(); },
+      onError: (e) => {
+        if (e.type === "unavailable-id") { S.conn?.close(); createRoom(); return; }
+        S.msg = "Connection problem: " + (e.message || e.type);
+        if (S.mode === "lobby") renderLobby(); else { S.error = S.msg; render(); }
+      },
+    });
+  } catch (e) {
+    S.msg = e.message;
+    renderLobby();
+  }
+}
+
+function renderHostWait() {
+  app.innerHTML = `
+  <h1>Room ${esc(S.code)}</h1>
+  <section class="panel">
+    <p class="big">Room code: <b>${esc(S.code)}</b></p>
+    <p>${S.guest ? `<b>${esc(S.guest.name)}</b> has joined (pulse ${S.guest.pulse}).` : "Waiting for the other player to join with this code..."}</p>
+    <label>Extra bots <select id="nbots">${[0, 1, 2, 3].map((n) => `<option>${n}</option>`).join("")}</select></label>
+    <label>Bot strategy <select id="strat"><option value="mixed">Mixed</option>${POOL.map((s) => `<option value="${s}">${esc(STRATEGIES[s])}</option>`).join("")}</select></label>
+    <label>Patient preference <select id="pref">${prefOptions(true)}</select></label>
+    <label>Bot speed <select id="speed"><option value="1500">Slow</option><option value="700" selected>Normal</option><option value="150">Fast</option></select></label>
+    <button id="startOnline" ${S.guest ? "" : "disabled"}>Start the game</button>
+    <button id="leave">Leave</button>
+    <p class="status">${esc(S.error)}</p>
+  </section>`;
+  document.getElementById("startOnline").onclick = startOnline;
+  document.getElementById("leave").onclick = leave;
+}
+
+function hostReceive(m) {
+  if (m.t === "hello") {
+    S.guest = { name: String(m.name || "Guest").slice(0, 24), pulse: Number.isFinite(m.pulse) ? m.pulse : 70 };
+    S.error = "";
+    if (S.mode === "host-wait") renderHostWait();
+  } else if (m.t === "decide" && S.mode === "host" && S.st && S.st.pending && S.st.pending.lab === S.guestIdx) {
+    const r = decide(S.st, S.guestIdx, m.d);
+    if (!r.ok) S.conn.send({ t: "error", error: r.error });
+    refresh();
+  }
+}
+
+function startOnline() {
+  const nbots = parseInt(document.getElementById("nbots").value, 10);
+  const strat = document.getElementById("strat").value;
+  S.speed = parseInt(document.getElementById("speed").value, 10);
+  const labs = [
+    { name: LAB_NAMES[0], player: S.hostYou.name, kind: "human", pulse: S.hostYou.pulse },
+    { name: LAB_NAMES[1], player: S.guest.name, kind: "remote", pulse: S.guest.pulse },
+  ];
+  for (let k = 0; k < nbots; k++) {
+    const s = strat === "mixed" ? POOL[Math.floor(Math.random() * POOL.length)] : strat;
+    labs.push({ name: LAB_NAMES[k + 2], player: `bot, ${s}`, kind: "bot", strategy: s });
+  }
+  S.settings = { labs, preference: document.getElementById("pref").value };
+  S.mode = "host";
+  S.me = 0;
+  S.guestIdx = 1;
+  begin();
+}
+
+async function joinRoomUI() {
+  const me = you();
+  const code = document.getElementById("code").value.trim().toUpperCase();
+  if (code.length !== 4) { S.msg = "Type the 4-letter room code."; renderLobby(); return; }
+  S.code = code;
+  S.msg = "Connecting...";
+  renderLobby();
+  const timeout = setTimeout(() => { if (S.mode === "lobby") { S.msg = "No answer from that room. Check the code, or ask the host to create a new room."; renderLobby(); } }, 20000);
+  try {
+    S.conn = await net.joinRoom(code, {
+      onOpen: () => {
+        clearTimeout(timeout);
+        S.conn.send({ t: "hello", name: me.name, pulse: me.pulse });
+        S.mode = "guest-wait";
+        app.innerHTML = `<h1>Room ${esc(code)}</h1><section class="panel"><p>Connected. Waiting for the host to start the game...</p><button id="leave">Leave</button></section>`;
+        document.getElementById("leave").onclick = leave;
+      },
+      onData: (m) => {
+        if (m.t === "view") { S.mode = "guest"; S.view = m.view; S.me = m.view.you; S.error = ""; render(); }
+        else if (m.t === "error") { S.error = m.error; render(); }
+        else if (m.t === "full") { S.msg = "That room already has two players."; S.mode = "lobby"; renderLobby(); }
+      },
+      onClose: () => { S.error = "The host has left the room."; if (S.mode === "guest") render(); else { S.mode = "lobby"; S.msg = S.error; renderLobby(); } },
+      onError: (e) => {
+        clearTimeout(timeout);
+        S.msg = e.type === "peer-unavailable" ? `There is no room ${code}. Check the code.` : "Connection problem: " + (e.message || e.type);
+        if (S.mode === "guest") { S.error = S.msg; render(); } else { S.mode = "lobby"; renderLobby(); }
+      },
+    });
+  } catch (e) {
+    S.msg = e.message;
+    renderLobby();
+  }
+}
+
+function leave() {
+  S.conn?.close();
+  S.conn = null;
+  S.guest = null;
+  S.mode = "lobby";
+  S.msg = "";
+  S.error = "";
+  clearTimeout(S.timer);
+  S.timer = null;
+  renderLobby();
+}
+
+// ---------------- the game loop ----------------
+function refresh() {
+  S.view = viewFor(S.st, S.me);
+  if (S.mode === "host") S.conn?.send({ t: "view", view: viewFor(S.st, S.guestIdx) });
+  render();
+  pumpBots();
+}
+
+function pumpBots() {
+  const st = S.st;
+  if (!st || st.phase === "over" || S.timer) return;
+  const i = st.pending.lab;
+  if (st.labs[i].kind !== "bot") return;
+  S.timer = setTimeout(() => {
+    S.timer = null;
+    if (S.st !== st || st.phase === "over" || st.pending.lab !== i) return;
+    const r = decide(st, i, botDecide(st, i));
+    if (!r.ok) console.error("Bot move refused:", r.error);
+    refresh();
+  }, S.speed);
+}
+
+function send(d) {
+  S.error = "";
+  if (S.mode === "guest") {
+    S.conn.send({ t: "decide", d });
+    S.selected = null;
+    S.discards.clear();
+    return;
+  }
+  const r = decide(S.st, S.me, d);
+  if (!r.ok) S.error = r.error;
+  S.selected = null;
+  S.discards.clear();
+  refresh();
+}
+
+// ---------------- drawing the table ----------------
+function cardHTML(c, opts = {}) {
+  const cls = c.type === "part" ? sysClass(c.sys) : c.type === "test" ? "test b-" + c.sys[0] : "tx k-" + TREATMENTS[c.tx].kind;
+  const sub = c.type === "part" ? "Twin part" : c.type === "test" ? `${c.sys} test` : TREATMENTS[c.tx].kind;
+  return `<div class="card ${cls} ${opts.selected ? "selected" : ""} ${opts.click ? "click" : ""}" data-card="${c.id}">
+    <div class="ct">${esc(cardTitle(c))}</div><div class="cs">${esc(sub)}</div><div class="cx">${esc(cardText(c))}</div></div>`;
+}
+
+function condHTML(c, v) {
+  const hearts = "♥".repeat(c.hearts) + "♡".repeat(c.need - c.hearts);
+  const recs = c.recs.map((r) => {
+    const l = v.labs[r.lab];
+    return `<span class="mk" style="background:${l.colour}" title="${esc(labName(v, r.lab))}">${esc(l.name.slice(-1))}${r.tx ? ": " + esc(txName(r.tx)) : ""}</span>`;
+  }).join(" ");
+  const kind = c.emergency ? "Emergency" : c.urgent ? "Urgent" : "";
+  return `<div class="cond ${sysClass(c.system)} ${c.closedRound ? "closed" : ""}">
+    <div class="ct">${esc(c.name)}</div>
+    <div class="cs">${esc(c.system || "No system: needs no twin part")}${kind ? ", " + kind : ""}</div>
+    <div class="cx">Treated by: ${esc(c.treatedBy.map(txName).join(", "))}</div>
+    <div class="hearts" title="${c.hearts} of ${c.need} hearts">${hearts} <span class="small">${c.closedRound ? "closed" : `${c.need - c.hearts} round(s) left`}</span></div>
+    <div class="cx"><b>Works: ${c.points} points</b></div>
+    <div class="recs">${recs || '<span class="small">No recommendations</span>'}</div></div>`;
+}
+
+function partText(v, p) {
+  if (!p) return "none";
+  if (p.kind === "generic") return "generic";
+  if (p.kind === "own") return "personalised";
+  return `personalised (${v.labs[p.sharer].name}’s data)`;
+}
+
+function labHTML(v, l) {
+  const who = l.idx === v.you ? "you" : l.kind === "bot" ? l.player : l.player ? `${l.player}, online` : "";
+  const parts = SYSTEMS.map((s) => `<span class="part ${l.parts[s] ? (l.parts[s].kind === "generic" ? "gen" : sysClass(s)) : "none"}">${s}: ${esc(partText(v, l.parts[s]))}</span>`).join(" ");
+  const waiting = l.data.length ? `<div class="small">Test cards face up, waiting for a part: ${l.data.map((s) => SYSTEM_INFO[s].test).join(", ")}</div>` : "";
+  const turn = v.pending && v.pending.lab === l.idx ? " turn" : "";
+  return `<div class="lab${turn}" style="border-color:${l.colour}">
+    <div><b style="color:${l.colour}">${esc(l.name)}</b> <span class="small">(${esc(who)}; pulse ${l.pulse})${l.idx === v.firstPlayer ? " · first player this round" : ""}</span></div>
+    <div>${parts}</div>${waiting}
+    <div class="small">Recommendations: ${l.recCount} · markers on rivals’ parts: ${l.markersOut} · cards in hand: ${l.handCount} · tested: ${l.tested.join(", ") || "none"}</div></div>`;
+}
+
+function realHeartHTML(v) {
+  return SYSTEMS.map((s) => {
+    const r = v.realHeart[s];
+    if (!r.known) return `<div class="rh ${sysClass(s)} down"><div class="ct">${s}</div><div class="cx">Real heart, face down</div></div>`;
+    const res = r.res;
+    return `<div class="rh b-${s[0]}"><div class="ct">${s}: ${esc(res ? res.name : "Normal")}</div><div class="cx">${esc(res ? res.text + ` A generic ${s} part scores 0.` : SYSTEM_INFO[s].normal)}</div></div>`;
+  }).join("");
+}
+
+function statusHTML(v) {
+  const p = v.pending;
+  if (v.phase === "over") return "The game is over: see the reveal below.";
+  const name = labName(v, p.lab);
+  if (p.type === "turn") return p.lab === v.you ? "<b>Your turn.</b> You have drawn 1 card. Choose one action." : `${esc(name)} is taking a turn...`;
+  if (p.type === "answer") return p.lab === v.you ? `<b>${esc(labName(v, p.asker))} asks you to share your ${p.sys} data.</b>` : `${esc(name)} is deciding whether to share ${p.sys} data with ${esc(labName(v, p.asker))}...`;
+  return p.lab === v.you ? `<b>Discard ${p.count} card(s)</b> down to ${RULES.handLimit}.` : `${esc(name)} is discarding...`;
+}
+
+function actionsHTML(v) {
+  const p = v.pending;
+  if (!p || p.lab !== v.you) return "";
+  if (p.type === "answer") {
+    return `<p>If you agree, they look at the ${p.sys} real heart card, and your marker personalises their ${p.sys} part: +1 point for you at the end, but their twin now sees that system as well as yours.</p>
+      <button data-act='{"yes":true}'>Agree to share</button> <button data-act='{"yes":false}'>Refuse</button>`;
+  }
+  if (p.type === "discard") {
+    return `<p>Click cards in your hand to choose them (${S.discards.size} of ${p.count}).</p>
+      <button id="doDiscard" ${S.discards.size === p.count ? "" : "disabled"}>Discard the chosen cards</button>`;
+  }
+  const L = v.legal || [];
+  const condName = (uid) => v.open.find((c) => c.uid === uid)?.name;
+  let html = "";
+  if (S.selected) {
+    const opts = L.filter((o) => o.cardId === S.selected);
+    html += opts.length
+      ? opts.map((o) => {
+        const label = o.type === "build" ? `Build this ${o.sys} part` : o.type === "test" ? `Test the ${o.sys} system` : `Simulate ${txName(o.tx)} for ${condName(o.condUid)}`;
+        return `<button data-act='${esc(JSON.stringify(o))}'>${esc(label)}</button>`;
+      }).join(" ")
+      : `<p class="small">This card cannot be used now. ${whyNot(v)}</p>`;
+  } else {
+    html += `<p class="small">Click a card in your hand or in the open row to see what you can do with it.</p>`;
+  }
+  const collabs = L.filter((o) => o.type === "collab");
+  if (collabs.length) {
+    html += `<div class="collab">Collaborate: ${collabs.map((o) => `<button data-act='${esc(JSON.stringify(o))}'>Ask ${esc(labName(v, o.partner))} for ${o.sys} data</button>`).join(" ")}</div>`;
+  }
+  html += `<div><button data-act='{"type":"pass"}'>No action: draw 1 more card</button></div>`;
+  return html;
+}
+
+function whyNot(v) {
+  const c = [...(v.labs[v.you].hand || []), ...v.row].find((x) => x.id === S.selected);
+  if (!c) return "";
+  if (c.type === "part") return "You already have that part.";
+  if (c.type === "test") return "That system is already personalised or has a test waiting" + (v.preference.id === "scans" ? ", or the 4 tests are used up." : ".");
+  return "No open condition that it treats in a system your twin models (or you already recommended there).";
+}
+
+function revealHTML(v) {
+  const r = v.reveal;
+  if (!r) return "";
+  const rows = r.rows.map((x) => `<tr class="${x.works ? "ok" : "no"}"><td>${esc(x.cond)}</td><td>${esc(labName(v, x.lab))}</td><td>${esc(x.tx)}</td><td>${esc(x.how)}</td><td>${x.points}</td></tr>`).join("");
+  const scores = v.labs.map((l) => {
+    const s = r.score[l.idx];
+    const win = r.winners.includes(l.idx);
+    return `<tr class="${win ? "win" : ""}"><td>${esc(labName(v, l.idx))}${win ? " 🏆" : ""}</td><td>${s.treatments}</td><td>${s.parts}</td><td>${s.markers}</td><td><b>${s.total}</b></td></tr>`;
+  }).join("");
+  const again = S.mode === "local" || S.mode === "host" ? `<button id="again">Play again (new shuffle)</button>` : "";
+  return `<section class="panel reveal"><h2>The reveal</h2>
+    <table><tr><th>Condition</th><th>Lab</th><th>Treatment</th><th>What happened</th><th>Points</th></tr>${rows || "<tr><td colspan=5>No recommendations.</td></tr>"}</table>
+    <h3>Scores</h3>
+    <table><tr><th>Lab</th><th>Treatments</th><th>Twin parts</th><th>Markers on rivals’ parts</th><th>Total</th></tr>${scores}</table>
+    <p>${r.winners.length > 1 ? "Shared win" : "Winner"}: ${r.winners.map((i) => esc(labName(v, i))).join(" and ")}. A tie goes to the lab with more personalised parts.</p>
+    ${again} <button id="lobby">Back to the lobby</button></section>`;
+}
+
+function render() {
+  const v = S.view;
+  if (!v) return;
+  const me = v.labs[v.you];
+  const myTurn = v.pending && v.pending.lab === v.you;
+  const canPick = myTurn && v.pending.type === "turn";
+  const discarding = myTurn && v.pending.type === "discard";
+  const hand = (me.hand || []).map((c) => cardHTML(c, {
+    click: canPick || discarding,
+    selected: S.selected === c.id || S.discards.has(c.id),
+  })).join("");
+  const row = v.row.map((c) => cardHTML(c, { click: canPick, selected: S.selected === c.id })).join("");
+  const log = v.log.slice(-80).reverse().map((e) => `<li class="${e.to != null ? "private" : ""}">${e.round ? `<span class="small">R${e.round}</span> ` : ""}${esc(e.text)}</li>`).join("");
+  const scans = v.preference.id === "scans" ? ` · tests used: ${v.testsUsed} of ${RULES.scansLimit}` : "";
+  app.innerHTML = `
+  <header>
+    <b>Round ${v.round}</b> · case: ${v.caseLeft} face down · lab deck: ${v.deckLeft} · discards: ${v.discardCount}${scans} · you are <b style="color:${me.colour}">${esc(me.name)}</b> · seed ${v.seed}
+    <button id="lobbyTop" class="right">Leave</button>
+  </header>
+  <div class="status">${statusHTML(v)}${S.error ? ` <span class="error">${esc(S.error)}</span>` : ""}</div>
+  ${myTurn ? `<section class="panel actions">${actionsHTML(v)}</section>` : ""}
+  <div class="layout">
+    <div class="main">
+      <section class="panel"><h3>The patient: ${esc(v.patient)}</h3>
+        <div class="flex"><div class="pref"><div class="ct">Preference</div><div class="cx">“${esc(v.preference.quote)}”</div><div class="cx"><b>${esc(v.preference.rule)}</b></div></div>${realHeartHTML(v)}</div>
+      </section>
+      <section class="panel"><h3>Open conditions</h3><div class="flex">${v.open.map((c) => condHTML(c, v)).join("") || '<span class="small">None</span>'}</div>
+        ${v.closed.length ? `<h3>Closed</h3><div class="flex">${v.closed.map((c) => condHTML(c, v)).join("")}</div>` : ""}</section>
+      <section class="panel"><h3>The open row</h3><div class="flex">${row}</div></section>
+      <section class="panel"><h3>Your hand (${me.handCount} of ${RULES.handLimit})</h3><div class="flex">${hand}</div></section>
+      <section class="panel"><h3>Labs</h3>${v.labs.map((l) => labHTML(v, l)).join("")}</section>
+      ${revealHTML(v)}
+    </div>
+    <aside class="panel log"><h3>What happened</h3><ul>${log}</ul></aside>
+  </div>`;
+
+  app.querySelectorAll(".card.click").forEach((el) => {
+    el.onclick = () => {
+      const id = el.dataset.card;
+      if (discarding) {
+        if (S.discards.has(id)) S.discards.delete(id);
+        else if (S.discards.size < v.pending.count) S.discards.add(id);
+      } else {
+        S.selected = S.selected === id ? null : id;
+      }
+      render();
+    };
+  });
+  app.querySelectorAll("[data-act]").forEach((el) => {
+    el.onclick = () => send(JSON.parse(el.dataset.act));
+  });
+  const dd = document.getElementById("doDiscard");
+  if (dd) dd.onclick = () => send({ cardIds: [...S.discards] });
+  const again = document.getElementById("again");
+  if (again) again.onclick = () => begin(true);
+  for (const id of ["lobby", "lobbyTop"]) {
+    const b = document.getElementById(id);
+    if (b) b.onclick = () => { if (S.mode === "local" || confirm("Leave this game?")) leave(); };
+  }
+}
+
+renderLobby();
