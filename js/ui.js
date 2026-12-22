@@ -1,10 +1,10 @@
 // The game screen: lobby, table, and controls. Plain DOM, no framework.
-import { newGame, decide, viewFor } from "./engine.js?v=6";
-import { botDecide, POOL_SIMPLE as POOL } from "./bots.js?v=6";
-import { SYSTEMS, SYSTEM_INFO, TREATMENTS, TREATS, TREAT_SYSTEMS, RULES, LAB_NAMES, cardTitle } from "./cards.js?v=6";
-import * as net from "./net.js?v=6";
+import { newGame, decide, viewFor } from "./engine.js?v=7";
+import { botDecide, POOL_SIMPLE as POOL } from "./bots.js?v=7";
+import { SYSTEMS, SYSTEM_INFO, TREATMENTS, TREATS, TREAT_SYSTEMS, RULES, LAB_NAMES, cardTitle } from "./cards.js?v=7";
+import * as net from "./net.js?v=7";
 
-const VERSION = "6"; // bump_version.py keeps this in step with the ?v= of every file
+const VERSION = "7"; // bump_version.py keeps this in step with the ?v= of every file
 const app = document.getElementById("app");
 const S = {
   mode: "lobby",          // lobby | local | host-wait | host | guest-wait | guest
@@ -23,6 +23,12 @@ const S = {
   msg: "",
   error: "",
 };
+
+const GOAL = `<p><b>Your goal:</b> score the most points by recommending treatments that will work, before each condition closes.</p>
+  <ul>
+  <li>A condition needs a twin part in its system: Electrical, Mechanical, or Vascular.</li>
+  <li>A test shows which treatment will fail, and scores 1.</li>
+  </ul>`;
 
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const sysClass = (s) => (s ? "sys-" + s[0] : "sys-X");
@@ -45,6 +51,7 @@ function renderLobby() {
   app.innerHTML = `
   <h1>Cardiac twin card game: online prototype</h1>
   <p class="sub">Rules v0.9: personalised parts and Collaborate are set aside for now. A bare-minimum prototype for trying the dynamics; the name of the game is still a placeholder. Prototype version ${VERSION}.</p>
+  <section class="panel goal">${GOAL}</section>
   <section class="panel">
     <label>Your name <input id="name" value="${esc(saved)}" placeholder="Your name"></label>
     <label>Your resting pulse, beats per minute <input id="pulse" type="number" min="30" max="200" value="70"></label>
@@ -79,6 +86,7 @@ function cheatSheet() {
 
 function cheatBody() {
   return `<h3>Cheat sheet</h3>
+  ${GOAL}
   <p><b>Your turn:</b> you draw 1 card. Then one action, with a card from your hand or the shared cards:</p>
   <ul>
   <li><b>Build</b> a twin part, one per system: your lab can then simulate treatments for that system.</li>
@@ -488,6 +496,7 @@ function render() {
     <b>Round ${v.round}</b> · case: ${v.caseLeft} face down · lab deck: ${v.deckLeft} · discards: ${v.discardCount}${scans} · you are <b style="color:${me.colour}">${esc(me.name)}</b> · seed ${v.seed}
     <button id="lobbyTop" class="right">Leave</button>
   </header>
+  <section class="goal goalbar">${GOAL}</section>
   <div class="status">${statusHTML(v)}${S.error ? ` <span class="error">${esc(S.error)}</span>` : ""}</div>
   ${myTurn ? `<section class="panel actions">${actionsHTML(v)}</section>` : ""}
   <div class="layout">

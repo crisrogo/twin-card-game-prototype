@@ -1,8 +1,8 @@
 // Scripted labs: the five strategies of simulation/simulate_v08.py, ported to the rules engine.
 // A bot uses only what its lab may know: its hand, the shared cards, its own results, and public cards.
 
-import { SYSTEMS, TRAITS, OUTCOMES } from "./cards.js?v=6";
-import { legal, personalised, random } from "./engine.js?v=6";
+import { SYSTEMS, TRAITS, OUTCOMES } from "./cards.js?v=7";
+import { legal, personalised, random } from "./engine.js?v=7";
 
 export const STRATEGIES = {
   fast: "Fast: generic parts, then simulate early",

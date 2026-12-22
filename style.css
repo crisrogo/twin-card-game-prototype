@@ -92,3 +92,9 @@ button.hl { background: #fff3c4; border-width: 2px; }
 .need.no { border: 2px dashed #aa151b; }
 .whynot { margin-top: 6px; font-size: 13px; }
 .whynot ul { margin: 2px 0; padding-left: 18px; }
+
+/* the goal, always in sight */
+.goal p { margin: 2px 0; }
+.goal ul { margin: 2px 0 0; padding-left: 20px; }
+.goalbar { background: #fff8d6; border: 2px solid #e2b300; border-radius: 8px; padding: 6px 12px; margin: 8px 0; font-size: 15px; }
+.goalbar ul { display: flex; flex-wrap: wrap; gap: 4px 28px; list-style: disc; }
