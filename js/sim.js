@@ -1,13 +1,13 @@
 // Bot-only games, to check the engine against simulation/simulate_v08.py.
 // In the browser console:  const m = await import("./js/sim.js"); m.runBatch(1000, 3)
 
-import { newGame, decide, personalised } from "./engine.js?v=15";
-import { botDecide, POOL_SIMPLE as POOL } from "./bots.js?v=15";
-import { SYSTEMS } from "./cards.js?v=15";
+import { newGame, decide, personalised, random } from "./engine.js?v=16";
+import { botDecide, POOL_SIMPLE as POOL } from "./bots.js?v=16";
+import { SYSTEMS } from "./cards.js?v=16";
 
 export function playBotGame(nLabs, seed, strategies) {
   const st = newGame({
-    seed, preference: "default", simple: true, resolveOnClose: true, privateReveal: true, normalCards: 1, hearts: 4, heartsUrgent: 3,
+    seed, preference: "default", simple: true, resolveOnClose: true, privateReveal: true, normalCards: 1, hearts: 4, heartsUrgent: 3, traitPenalty: 1,
     labs: strategies.map((s) => ({ kind: "bot", strategy: s })),
   });
   let guard = 0;
@@ -23,8 +23,11 @@ export function playBotGame(nLabs, seed, strategies) {
 export function runBatch(n = 1000, nLabs = 3, seed = 1) {
   const appear = {}, wins = {};
   let turns = 0, passes = 0, recs = 0, parts = 0, pers = 0, emerg = 0, rounds = 0, asks = 0, accepted = 0, winScore = 0;
+  const pick = { rs: (seed * 2654435761) >>> 0 }; // a seeded generator for the strategies
   for (let g = 0; g < n; g++) {
-    const strategies = Array.from({ length: nLabs }, (_, k) => POOL[(Math.imul(seed + g * 7919 + k * 104729, 2654435761) >>> 0) % POOL.length]);
+    // each lab's strategy at random, repeats allowed, as in simulate_v08.py (a hash of the seat gave
+    // every lab in a game a different strategy, which shifted the shares of wins)
+    const strategies = Array.from({ length: nLabs }, () => POOL[Math.floor(random(pick) * POOL.length)]);
     const st = playBotGame(nLabs, seed * 100003 + g, strategies);
     rounds += st.round;
     emerg += st.stats.emergencies;

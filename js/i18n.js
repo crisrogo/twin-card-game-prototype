@@ -7,7 +7,7 @@
 // Spanish adjectives agree with their noun, so "pieza {sys:sysf}" gives "pieza Eléctrica" and
 // "sistema {sys}" gives "sistema Eléctrico".
 
-import { SYSTEM_INFO, TREATMENTS, TRAITS, OUTCOMES, LAB_NAMES } from "./cards.js?v=15";
+import { SYSTEM_INFO, TREATMENTS, TRAITS, OUTCOMES, LAB_NAMES } from "./cards.js?v=16";
 
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 const query = new URLSearchParams(location.search).get("lang");
@@ -81,12 +81,12 @@ const ES = {
   // the page
   "Cardiac twin card game: prototype": "Juego de cartas del gemelo cardiaco: prototipo",
   "Cardiac twin card game: online prototype": "Juego de cartas del gemelo cardiaco: prototipo en línea",
-  "Rules v0.10 trial: 6 conditions and 8 treatments; a trait in two systems out of three; 4 hearts per condition (Urgent 3); each condition is resolved when it closes, and only the labs that recommended for it see its real heart card. Personalised parts, Collaborate, and preference cards are set aside for now. A bare-minimum prototype for trying the dynamics; the name of the game is still a placeholder. Prototype version {v}.":
-    "Reglas v0.10 en ensayo: 6 afecciones y 8 tratamientos; un rasgo en dos de cada tres sistemas; 4 corazones por afección (Urgente: 3); cada afección se resuelve cuando se cierra, y solo los laboratorios que han recomendado algo para ella ven su carta del corazón real. Las piezas personalizadas, Colaborar y las cartas de preferencia quedan aparcadas por ahora. Un prototipo mínimo para probar la dinámica; el nombre del juego aún es provisional. Versión del prototipo {v}.",
+  "Rules v0.10 trial: 6 conditions and 8 treatments; a trait in two systems out of three; 4 hearts per condition (Urgent 3); each condition is resolved when it closes, and only the labs that recommended for it see its real heart card; a treatment that a trait stops scores −1. Personalised parts, Collaborate, and preference cards are set aside for now. A bare-minimum prototype for trying the dynamics; the name of the game is still a placeholder. Prototype version {v}.":
+    "Reglas v0.10 en ensayo: 6 afecciones y 8 tratamientos; un rasgo en dos de cada tres sistemas; 4 corazones por afección (Urgente: 3); cada afección se resuelve cuando se cierra, y solo los laboratorios que han recomendado algo para ella ven su carta del corazón real; un tratamiento que anula un rasgo puntúa −1. Las piezas personalizadas, Colaborar y las cartas de preferencia quedan aparcadas por ahora. Un prototipo mínimo para probar la dinámica; el nombre del juego aún es provisional. Versión del prototipo {v}.",
   "Your goal:": "Tu objetivo:",
   "score the most points by recommending treatments that will work, before each condition closes.": "consigue más puntos que nadie recomendando tratamientos que funcionen, antes de que se cierre cada afección.",
   "A condition needs a twin part in its system: Electrical, Mechanical, or Vascular.": "Una afección necesita una pieza del gemelo en su sistema: Eléctrico, Mecánico o Vascular.",
-  "Running a test shows which treatment will fail, and scores 1.": "Hacer una prueba muestra qué tratamiento fallará, y da 1 punto.",
+  "A trait in the real heart stops one treatment: −1 point. Running a test shows which, and scores 1.": "Un rasgo del corazón real anula un tratamiento: −1 punto. Hacer una prueba muestra cuál, y da 1 punto.",
   "Your name": "Tu nombre",
   "Player": "Jugador",
   "Your resting pulse, beats per minute": "Tu pulso en reposo, latidos por minuto",
@@ -137,8 +137,8 @@ const ES = {
   "Keep at most 6 cards. <b>Emergencies</b> close at the end of the round they turn up.": "Quédate con 6 cartas como máximo. Las <b>emergencias</b> se cierran al final de la ronda en que aparecen.",
   "<b>Shared cards:</b> 4 face-up cards that any lab may use in place of a card from its hand; a new one goes out at once.": "<b>Cartas compartidas:</b> 4 cartas boca arriba que cualquier laboratorio puede usar en lugar de una carta de su mano; enseguida se repone una nueva.",
   "<b>End of round:</b> a heart on every open condition; outlines full: closed. A condition has 4 hearts (Urgent 3).": "<b>Fin de ronda:</b> un corazón en cada afección abierta; con todos los huecos llenos, se cierra. Una afección tiene 4 corazones (Urgente: 3).",
-  "<b>A closed condition is resolved at once:</b> the labs that recommended for it look, alone, at its system’s real heart card; then each recommendation is turned face up. A trait stops its treatment; otherwise draw an Outcome card.": "<b>Una afección cerrada se resuelve en el acto:</b> los laboratorios que han recomendado algo para ella miran, a solas, la carta del corazón real de su sistema; luego se destapa cada recomendación. Un rasgo anula su tratamiento; si no, roba una carta de Resultado.",
-  "<b>Scoring:</b> a treatment that works: its condition’s points. Each of your test cards: 1 point. Tie: more treatments that work.": "<b>Puntuación:</b> un tratamiento que funciona: los puntos de su afección. Cada una de tus cartas de prueba: 1 punto. Empate: gana quien tenga más tratamientos que funcionan.",
+  "<b>A closed condition is resolved at once:</b> the labs that recommended for it look, alone, at its system’s real heart card; then each recommendation is turned face up. A trait stops its treatment: −1 point, and the card stays in front of you. Otherwise draw an Outcome card.": "<b>Una afección cerrada se resuelve en el acto:</b> los laboratorios que han recomendado algo para ella miran, a solas, la carta del corazón real de su sistema; luego se destapa cada recomendación. Un rasgo anula su tratamiento: −1 punto, y la carta se queda delante de ti. Si no, roba una carta de Resultado.",
+  "<b>Scoring:</b> a treatment that works: its condition’s points. A treatment that a trait stops: −1. Each of your test cards: 1 point. Tie: more treatments that work.": "<b>Puntuación:</b> un tratamiento que funciona: los puntos de su afección. Un tratamiento que anula un rasgo: −1. Cada una de tus cartas de prueba: 1 punto. Empate: gana quien tenga más tratamientos que funcionan.",
 
   // the table
   "Round {n}": "Ronda {n}",
@@ -205,6 +205,8 @@ const ES = {
   "✗ No open condition it treats right now.": "✗ Ahora no hay ninguna afección abierta que trate.",
   "✗ {cond}: {why}": "✗ {cond}: {why}",
   "✓ {cond}: you can simulate it.": "✓ {cond}: puedes simularlo.",
+  "⚠ {cond}: the real heart card you saw stops it (−1 point).": "⚠ {cond}: la carta del corazón real que has visto lo anula (−1 punto).",
+  "{tx} for {cond} (a trait stops it: −1)": "{tx} para {cond} (lo anula un rasgo: −1)",
   "{cond}: {why}": "{cond}: {why}",
   "you already recommended for it.": "ya has recomendado algo para ella.",
   "needs a {sys} part.": "necesita una pieza {sys:sysf}.",
@@ -294,6 +296,8 @@ const ES = {
   "{note}Outcome card “{outc}”, and there is no part: it does not work.": "{note}Carta de Resultado «{outc}», y no hay pieza: no funciona.",
   "{note}Outcome card “{outc}”: it works.": "{note}Carta de Resultado «{outc}»: funciona.",
   "It does not work.": "No funciona.",
+  "Stopped by a trait.": "Anulado por un rasgo.",
+  "{lab}’s {tx} for {cond}: {how} −{n}": "{tx} de {lab} para {cond}: {how} −{n}",
   "{cond} is resolved: the labs that recommended for it look at the {sys} real heart card.": "Se resuelve {cond}: los laboratorios que han recomendado algo para ella miran la carta {sys:sysf} del corazón real.",
   "{cond} is resolved: the {sys} real heart card is turned face up for everyone: {res}.": "Se resuelve {cond}: la carta {sys:sysf} del corazón real se pone boca arriba para todos: {res}.",
   "{cond} is resolved.": "Se resuelve {cond}.",

@@ -7,6 +7,7 @@
 //
 // Trial v0.10 (cfg.resolveOnClose): each condition is resolved when it closes. With
 // cfg.privateReveal, only the labs that recommended for it see its system's real heart card.
+// cfg.traitPenalty: points a lab loses when a trait stops its treatment (the trial: 1).
 //
 // Flow: newGame() deals and starts round 1. The state then always waits for one decision,
 // st.pending = { type: "turn" | "answer" | "discard", lab, ... }. decide() applies it and
@@ -18,7 +19,7 @@
 import {
   SYSTEMS, TREATMENTS, CONDITIONS, EMERGENCIES, TRAITS, PREFERENCES, OUTCOMES, PATIENTS, RULES,
   LAB_NAMES, LAB_COLOURS,
-} from "./cards.js?v=15";
+} from "./cards.js?v=16";
 
 // ---------- random numbers (mulberry32, state kept in st.rs) ----------
 export function random(st) {
@@ -72,7 +73,7 @@ const resId = (res) => (res ? res.name : null);
 
 // ---------- setup ----------
 // cfg = { labs: [{ name, kind: "human" | "remote" | "bot", strategy, pulse }], preference, seed, collaborate,
-//         simple, resolveOnClose, privateReveal, normalCards, hearts, heartsUrgent }
+//         simple, resolveOnClose, privateReveal, normalCards, hearts, heartsUrgent, traitPenalty }
 // preference: an id, "random", or "none" (no preference card: no limits; the prototype uses "none")
 export function newGame(cfg) {
   const seed = (cfg.seed ?? Math.floor(Math.random() * 2 ** 31)) >>> 0;
@@ -82,6 +83,7 @@ export function newGame(cfg) {
     resolveOnClose: cfg.resolveOnClose === true, privateReveal: cfg.resolveOnClose === true && cfg.privateReveal === true,
     revealed: [], normalCards: cfg.normalCards ?? 2,
     hearts: cfg.hearts ?? RULES.hearts, heartsUrgent: cfg.heartsUrgent ?? RULES.heartsUrgent,
+    traitPenalty: cfg.traitPenalty ?? 0,
     collaborate: cfg.simple !== true && cfg.collaborate !== false,
     stats: { emergencies: 0, rowUsed: 0, reshuffles: 0, collabAsked: 0, collabAccepted: 0 },
   };
@@ -403,6 +405,7 @@ function judge(st, lab, c, tx) {
   const row = { cond: c.name, lab: lab.idx, tx, outcome: null, works: false, points: 0, trait: null, how: null };
   if (res && res.tx === tx && (res.kind === "clash" || !pers)) {
     row.trait = res.name;
+    row.points = -st.traitPenalty; // the trial: a treatment that a trait stops costs points
     row.how = res.kind === "clash"
       ? { k: "Stopped by a trait: {res}.", p: { res: res.name } }
       : { k: "{trait}, and the part is generic: it does not work.", p: { trait: res.name } };
@@ -446,17 +449,22 @@ function resolveCondition(st, c) {
   c.results = c.recs.map((r) => judge(st, st.labs[r.lab], c, r.card.tx));
   for (const row of c.results) {
     const p = { lab: row.lab, tx: row.tx, cond: c.name, how: row.how, n: row.points };
-    const k = row.works ? "{lab}’s {tx} for {cond}: {how} +{n}" : "{lab}’s {tx} for {cond}: {how} 0 points";
+    const k = row.works ? "{lab}’s {tx} for {cond}: {how} +{n}"
+      : row.points < 0 ? "{lab}’s {tx} for {cond}: {how} −{n}" : "{lab}’s {tx} for {cond}: {how} 0 points";
+    if (row.points < 0) p.n = -row.points;
     if (st.privateReveal && row.trait) {
-      // the others see that it failed, not the trait that stopped it
+      // the others see that it failed (and the lost point), not the trait that stopped it
       log(st, k, p, row.lab);
-      log(st, k, { ...p, how: { k: "It does not work." } }, { except: row.lab });
+      log(st, k, { ...p, how: hiddenHow(st) }, { except: row.lab });
     } else {
       log(st, k, p);
     }
   }
   if (!c.results.length) log(st, "Nobody recommended a treatment for {cond}.", { cond: c.name });
 }
+
+// what the other labs see of a treatment that a trait stopped, with private reveals
+const hiddenHow = (st) => (st.traitPenalty ? { k: "Stopped by a trait." } : { k: "It does not work." });
 
 // ---------- the reveal ----------
 function reveal(st) {
@@ -515,7 +523,7 @@ export function viewFor(st, v) {
   const recView = (c) => c.recs.map((r) => ({ lab: r.lab, tx: over || r.lab === v || c.results ? r.card.tx : null }));
   // with private reveals, the others do not see which trait stopped a treatment
   const hide = (row) => (st.privateReveal && row.trait && row.lab !== v && !over
-    ? { ...row, trait: null, how: { k: "It does not work." } } : row);
+    ? { ...row, trait: null, how: hiddenHow(st) } : row);
   const condView = (c) => ({ ...c, recs: recView(c), results: c.results ? c.results.map(hide) : c.results });
   const p = st.pending;
   return {
@@ -529,6 +537,7 @@ export function viewFor(st, v) {
       return [s, knows ? { known: true, res: st.realHeart[s], faceUp: over || st.revealed.includes(s) } : { known: false }];
     })),
     resolveOnClose: st.resolveOnClose, privateReveal: st.privateReveal, hearts: st.hearts, heartsUrgent: st.heartsUrgent,
+    traitPenalty: st.traitPenalty,
     outcomeLeft: st.outcome.length,
     caseLeft: st.casePile.length, deckLeft: st.deck.length, discardCount: st.discard.length, testsUsed: st.testsUsed,
     open: st.open.map(condView), closed: st.closed.map(condView), row: st.row,

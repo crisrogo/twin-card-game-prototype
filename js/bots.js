@@ -1,8 +1,8 @@
 // Scripted labs: the five strategies of simulation/simulate_v08.py, ported to the rules engine.
 // A bot uses only what its lab may know: its hand, the shared cards, its own results, and public cards.
 
-import { SYSTEMS, TRAITS, OUTCOMES } from "./cards.js?v=15";
-import { legal, personalised, random } from "./engine.js?v=15";
+import { SYSTEMS, TRAITS, OUTCOMES } from "./cards.js?v=16";
+import { legal, personalised, random } from "./engine.js?v=16";
 
 export const STRATEGIES = {
   fast: "Fast: generic parts, then simulate early",
@@ -23,12 +23,16 @@ function value(st, lab, cond, tx) {
   const good = OUTCOMES.works.copies + OUTCOMES.recovery.copies + (pers ? OUTCOMES.personal.copies : 0);
   const ev = (good / nOut) * cond.points + OUTCOMES.recovery.copies / nOut;
   if (!s) return ev;
+  const pen = st.traitPenalty || 0; // points lost when a trait stops the treatment
   if (Object.prototype.hasOwnProperty.call(lab.known, s)) {
     const res = lab.known[s];
-    if (res && res.tx === tx && (res.kind === "clash" || !pers)) return 0;
+    if (res && res.tx === tx && (res.kind === "clash" || !pers)) return -pen;
     return ev;
   }
-  if (TRAITS[s].some((t) => t.tx === tx)) return (1 - 1 / (st.normalCards + 2)) * ev; // the chance that this system holds that trait
+  if (TRAITS[s].some((t) => t.tx === tx)) {
+    const q = 1 / (st.normalCards + 2); // the chance that this system holds that trait
+    return (1 - q) * ev - q * pen;
+  }
   return ev;
 }
 const closing = (cond) => cond.hearts + 1 >= cond.need;

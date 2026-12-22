@@ -1,12 +1,12 @@
 // The game screen: lobby, table, and controls. Plain DOM, no framework.
 // Every text goes through T() (i18n.js): English is the key, Spanish comes from the dictionary.
-import { newGame, decide, viewFor } from "./engine.js?v=15";
-import { botDecide, POOL_SIMPLE as POOL } from "./bots.js?v=15";
-import { SYSTEMS, SYSTEM_INFO, TREATMENTS, TREATS, TREAT_SYSTEMS, RULES, LAB_NAMES } from "./cards.js?v=15";
-import { T, FMT, LANG, setLang, joinAnd } from "./i18n.js?v=15";
-import * as net from "./net.js?v=15";
+import { newGame, decide, viewFor } from "./engine.js?v=16";
+import { botDecide, POOL_SIMPLE as POOL } from "./bots.js?v=16";
+import { SYSTEMS, SYSTEM_INFO, TREATMENTS, TREATS, TREAT_SYSTEMS, RULES, LAB_NAMES } from "./cards.js?v=16";
+import { T, FMT, LANG, setLang, joinAnd } from "./i18n.js?v=16";
+import * as net from "./net.js?v=16";
 
-const VERSION = "15"; // bump_version.py keeps this in step with the ?v= of every file
+const VERSION = "16"; // bump_version.py keeps this in step with the ?v= of every file
 const app = document.getElementById("app");
 const S = {
   mode: "lobby",          // lobby | local | host-wait | host | guest-wait | guest
@@ -28,14 +28,15 @@ const S = {
 };
 
 // The rules the prototype plays: the v0.10 trial with the smaller card set, 1 Normal card and
-// 2 traits per real heart deck, private reveals, and 4 hearts per condition (Urgent 3)
-const TRIAL = { preference: "none", simple: true, resolveOnClose: true, privateReveal: true, normalCards: 1, hearts: 4, heartsUrgent: 3 };
+// 2 traits per real heart deck, private reveals, 4 hearts per condition (Urgent 3), and -1 point
+// when a trait stops your treatment
+const TRIAL = { preference: "none", simple: true, resolveOnClose: true, privateReveal: true, normalCards: 1, hearts: 4, heartsUrgent: 3, traitPenalty: 1 };
 const BOT_SPEED = 700; // ms between bot moves
 
 const goal = () => `<p><b>${T("Your goal:")}</b> ${T("score the most points by recommending treatments that will work, before each condition closes.")}</p>
   <ul>
   <li>${T("A condition needs a twin part in its system: Electrical, Mechanical, or Vascular.")}</li>
-  <li>${T("Running a test shows which treatment will fail, and scores 1.")}</li>
+  <li>${T("A trait in the real heart stops one treatment: −1 point. Running a test shows which, and scores 1.")}</li>
   </ul>`;
 
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
@@ -85,7 +86,7 @@ function renderLobby() {
   app.innerHTML = `
   <div class="topline">${langSwitch()}</div>
   <h1>${T("Cardiac twin card game: online prototype")}</h1>
-  <p class="sub">${T("Rules v0.10 trial: 6 conditions and 8 treatments; a trait in two systems out of three; 4 hearts per condition (Urgent 3); each condition is resolved when it closes, and only the labs that recommended for it see its real heart card. Personalised parts, Collaborate, and preference cards are set aside for now. A bare-minimum prototype for trying the dynamics; the name of the game is still a placeholder. Prototype version {v}.", { v: VERSION })}</p>
+  <p class="sub">${T("Rules v0.10 trial: 6 conditions and 8 treatments; a trait in two systems out of three; 4 hearts per condition (Urgent 3); each condition is resolved when it closes, and only the labs that recommended for it see its real heart card; a treatment that a trait stops scores −1. Personalised parts, Collaborate, and preference cards are set aside for now. A bare-minimum prototype for trying the dynamics; the name of the game is still a placeholder. Prototype version {v}.", { v: VERSION })}</p>
   <section class="panel goal">${goal()}</section>
   <section class="panel">
     <label>${T("Your name")} <input id="name" value="${esc(name)}" placeholder="${esc(T("Your name"))}"></label>
@@ -134,8 +135,8 @@ function cheatBody() {
   <p>${T("Keep at most 6 cards. <b>Emergencies</b> close at the end of the round they turn up.")}</p>
   <p>${T("<b>Shared cards:</b> 4 face-up cards that any lab may use in place of a card from its hand; a new one goes out at once.")}</p>
   <p>${T("<b>End of round:</b> a heart on every open condition; outlines full: closed. A condition has 4 hearts (Urgent 3).")}</p>
-  <p>${T("<b>A closed condition is resolved at once:</b> the labs that recommended for it look, alone, at its system’s real heart card; then each recommendation is turned face up. A trait stops its treatment; otherwise draw an Outcome card.")}</p>
-  <p>${T("<b>Scoring:</b> a treatment that works: its condition’s points. Each of your test cards: 1 point. Tie: more treatments that work.")}</p>`;
+  <p>${T("<b>A closed condition is resolved at once:</b> the labs that recommended for it look, alone, at its system’s real heart card; then each recommendation is turned face up. A trait stops its treatment: −1 point, and the card stays in front of you. Otherwise draw an Outcome card.")}</p>
+  <p>${T("<b>Scoring:</b> a treatment that works: its condition’s points. A treatment that a trait stops: −1. Each of your test cards: 1 point. Tie: more treatments that work.")}</p>`;
 }
 
 // ---------------- starting games ----------------
@@ -353,9 +354,18 @@ function statusFor(v, c) {
   const lines = targets.map((cond) => {
     const why = simWhy(v, me, cond, c.tx);
     if (!why) ok = true;
+    if (!why && stoppedForMe(v, cond, c.tx)) return T("⚠ {cond}: the real heart card you saw stops it (−1 point).", { cond: cond.name });
     return why ? T("✗ {cond}: {why}", { cond: cond.name, why }) : T("✓ {cond}: you can simulate it.", { cond: cond.name });
   });
   return { ok, lines };
+}
+
+// Does a real heart card that my lab has seen stop tx for cond?
+function stoppedForMe(v, cond, tx) {
+  const me = v.labs[v.you];
+  if (!cond.system || !me.known || !Object.prototype.hasOwnProperty.call(me.known, cond.system)) return false;
+  const res = me.known[cond.system];
+  return !!(res && res.tx === tx);
 }
 
 // Why my lab cannot simulate tx for cond (the same checks as canSimulate in engine.js), or null
@@ -383,13 +393,14 @@ function cardMini(c, opts = {}) {
     sub = `${esc(T(t.kind))}: ${TREAT_SYSTEMS[c.tx].map(sysTag).join(" ")}`;
     tip = T("Treats: {list}.", { list: TREATS[c.tx].map((n) => T(n)).join(", ") }) + (t.watch ? " " + T("Watch out: {w}.", { w: T(t.watch) }) : "");
   }
-  const line = st ? (st.ok ? st.lines.find((l) => l.startsWith("✓")) : st.lines[0]) : "";
+  const line = st ? (st.ok ? st.lines.find((l) => l.startsWith("✓")) || st.lines.find((l) => l.startsWith("⚠")) : st.lines[0]) : "";
+  const warn = st && st.ok && !st.lines.some((l) => l.startsWith("✓")) ? " warn" : "";
   const more = st && st.lines.length > 1 ? ` <span class="more">${T("+{n} more", { n: st.lines.length - 1 })}</span>` : "";
   const fullTip = st ? `${tip}\n${st.lines.join("\n")}` : tip;
-  return `<div class="card mini-card ${cls} ${state} ${opts.selected ? "selected" : ""} ${opts.click ? "click" : ""}" data-card="${c.id}" title="${esc(fullTip)}">
+  return `<div class="card mini-card ${cls} ${state}${warn} ${opts.selected ? "selected" : ""} ${opts.click ? "click" : ""}" data-card="${c.id}" title="${esc(fullTip)}">
     <div class="ct">${esc(cardName(c))}${opts.isNew ? ` <span class="new">${T("New")}</span>` : ""}</div>
     <div class="cs">${sub}</div>
-    ${st ? `<div class="st ${state}">${esc(line)}${more}</div>` : ""}</div>`;
+    ${st ? `<div class="st ${state}${warn}">${esc(line)}${more}</div>` : ""}</div>`;
 }
 
 function condHTML(c, v) {
@@ -410,7 +421,7 @@ function condHTML(c, v) {
         : `<div class="need no">${T("Needs a {sys} part. ✗ You have none.", p)}</div>`;
   }
   const results = c.results
-    ? `<div class="results">${c.results.length ? c.results.map((x) => `<div class="res ${x.works ? "ok" : "no"}" title="${esc(FMT.how(x.how))}"><b>${letter(x.lab)}</b> ${esc(FMT.tx(x.tx))}: ${x.works ? `✓ +${x.points}` : "✗ 0"}</div>`).join("") : `<span class="small">${T("No recommendations")}</span>`}</div>`
+    ? `<div class="results">${c.results.length ? c.results.map((x) => `<div class="res ${x.works ? "ok" : "no"}" title="${esc(FMT.how(x.how))}"><b>${letter(x.lab)}</b> ${esc(FMT.tx(x.tx))}: ${x.works ? `✓ +${x.points}` : x.points < 0 ? `✗ −${-x.points}` : "✗ 0"}</div>`).join("") : `<span class="small">${T("No recommendations")}</span>`}</div>`
     : `<div class="recs">${recs || `<span class="small">${T("No recommendations")}</span>`}</div>`;
   return `<div class="cond ${sysClass(c.system)} ${c.closedRound ? "closed" : ""}">
     <div class="ct">${esc(T(c.name))}</div>
@@ -485,7 +496,11 @@ function actionsHTML(v) {
   const of = (type) => uniq.filter((o) => o.type === type);
   const builds = of("build").map((o) => btn(o, T("{sys} part", { sys: o.sys }) + where(o)));
   const tests = of("test").map((o) => btn(o, T("{test}: the {sys} system", { test: o.sys, sys: o.sys }) + where(o)));
-  const sims = of("simulate").map((o) => btn(o, T("{tx} for {cond}", { tx: o.tx, cond: condName(o.condUid) }) + where(o)));
+  const sims = of("simulate").map((o) => {
+    const cond = v.open.find((c) => c.uid === o.condUid);
+    const label = stoppedForMe(v, cond, o.tx) ? T("{tx} for {cond} (a trait stops it: −1)", { tx: o.tx, cond: cond.name }) : T("{tx} for {cond}", { tx: o.tx, cond: cond.name });
+    return btn(o, label + where(o));
+  });
   const collabs = of("collab").map((o) => btn(o, T("Ask {name} for {sys} data", { name: labName(v, o.partner), sys: o.sys })));
   const collabNone = v.collaborate && v.preference.id !== "keep"
     ? T("you need a generic part in a system that another lab has tested")
@@ -502,11 +517,11 @@ function actionsHTML(v) {
 function revealHTML(v) {
   const r = v.reveal;
   if (!r) return "";
-  const rows = r.rows.map((x) => `<tr class="${x.works ? "ok" : "no"}"><td>${esc(T(x.cond))}</td><td>${esc(labName(v, x.lab))}</td><td>${esc(FMT.tx(x.tx))}</td><td>${esc(FMT.how(x.how))}</td><td>${x.points}</td></tr>`).join("");
+  const rows = r.rows.map((x) => `<tr class="${x.works ? "ok" : "no"}"><td>${esc(T(x.cond))}</td><td>${esc(labName(v, x.lab))}</td><td>${esc(FMT.tx(x.tx))}</td><td>${esc(FMT.how(x.how))}</td><td>${x.points < 0 ? "−" + -x.points : x.points}</td></tr>`).join("");
   const scores = v.labs.map((l) => {
     const s = r.score[l.idx];
     const win = r.winners.includes(l.idx);
-    return `<tr class="${win ? "win" : ""}"><td>${esc(labName(v, l.idx))}${win ? " 🏆" : ""}</td><td>${s.treatments}</td><td>${s.tests}</td><td><b>${s.total}</b></td></tr>`;
+    return `<tr class="${win ? "win" : ""}"><td>${esc(labName(v, l.idx))}${win ? " 🏆" : ""}</td><td>${s.treatments < 0 ? "−" + -s.treatments : s.treatments}</td><td>${s.tests}</td><td><b>${s.total < 0 ? "−" + -s.total : s.total}</b></td></tr>`;
   }).join("");
   const again = S.mode === "local" || S.mode === "host" ? `<button id="again">${T("Play again (new shuffle)")}</button>` : "";
   const names = esc(joinAnd(r.winners.map((i) => labName(v, i))));
